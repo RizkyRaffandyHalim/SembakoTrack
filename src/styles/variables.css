@@ -1,0 +1,33 @@
+:root {
+  /* Warna dari spesifikasi desain */
+  --color-brand-600: #059669;
+  --color-brand-800: #065f46;
+  --color-sidebar-900: #022c22;
+  --color-accent-400: #a3e635;
+  --color-bg-canvas: #f3f6f4;
+  --color-text-primary: #0f172a;
+  --color-text-secondary: #475569;
+  --color-warning-500: #f59e0b;
+  --color-danger-500: #ef4444;
+  --color-info-600: #2563eb;
+  --color-violet-500: #8b5cf6;
+  --color-border-default: #e8edea;
+
+  /* Tipografi sans-serif bersih seperti contoh */
+  --font-family-base: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+  --fs-display-40: 40px;
+  --fw-display-40: 600;
+
+  --fs-heading-24: 24px;
+  --fw-heading-24: 600;
+
+  --fs-heading-16: 16px;
+  --fw-heading-16: 600;
+
+  --fs-body-14: 14px;
+  --fw-body-14-medium: 500;
+  --fw-body-14-regular: 400;
+
+  --fs-caption-12: 12px;
+  --fw-caption-12: 400;
+}

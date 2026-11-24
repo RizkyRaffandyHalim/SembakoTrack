@@ -1,0 +1,538 @@
+.st-db-page {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.st-db-toolbar {
+  display: grid;
+  grid-template-columns: 1.7fr 0.85fr 0.8fr auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.st-db-search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 12px;
+  background-color: #ffffff;
+  border: 1px solid var(--color-border-default);
+  border-radius: 10px;
+}
+
+.st-db-search-icon {
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+}
+
+.st-db-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: var(--fs-caption-12);
+  color: var(--color-text-primary);
+}
+
+.st-db-search-input::placeholder {
+  color: var(--color-text-secondary);
+}
+
+.st-db-select-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 38px;
+  background-color: #ffffff;
+  border: 1px solid var(--color-border-default);
+  border-radius: 10px;
+  padding: 0 10px;
+}
+
+.st-db-select-icon {
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+  margin-right: 6px;
+}
+
+.st-db-select {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: var(--fs-caption-12);
+  font-weight: var(--fw-body-14-medium);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.st-db-add-btn {
+  height: 38px;
+  padding: 0 14px;
+  gap: 6px;
+  border: none;
+  border-radius: 10px;
+  background-color: var(--color-brand-600);
+  color: #ffffff;
+  font-size: var(--fs-caption-12);
+  font-weight: var(--fw-body-14-medium);
+  white-space: nowrap;
+}
+
+.st-db-chips-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.st-db-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border-default);
+  background-color: #ffffff;
+  color: var(--color-text-secondary);
+  font-size: var(--fs-caption-12);
+  font-weight: var(--fw-body-14-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.st-db-chip.is-active {
+  background-color: var(--color-sidebar-900);
+  border-color: var(--color-sidebar-900);
+  color: #ffffff;
+}
+
+.st-db-chip-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: var(--color-bg-canvas);
+  color: var(--color-text-secondary);
+  font-size: 10px;
+}
+
+.st-db-chip.is-active .st-db-chip-count {
+  background-color: var(--color-accent-400);
+  color: #060606;
+}
+
+.st-db-card {
+  background-color: #ffffff;
+  border: 1px solid var(--color-border-default);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.st-db-card-header {
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--color-border-default);
+}
+
+.st-db-card-title {
+  margin: 0;
+  font-size: var(--fs-heading-16);
+  font-weight: var(--fw-heading-16);
+  color: var(--color-text-primary);
+  line-height: 1.35;
+}
+
+.st-db-card-subtitle {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+
+.st-db-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.st-db-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.st-db-table th {
+  padding: 10px 16px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: var(--fw-body-14-medium);
+  color: var(--color-text-secondary);
+  border-bottom: 1px solid var(--color-border-default);
+  background-color: #ffffff;
+}
+
+.st-db-th-actions {
+  text-align: right;
+}
+
+.st-db-table td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-border-default);
+  vertical-align: middle;
+}
+
+.st-db-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.st-db-product-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.st-db-product-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background-color: var(--color-bg-canvas);
+  color: var(--color-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.st-db-product-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.st-db-product-name {
+  font-size: var(--fs-caption-12);
+  font-weight: var(--fw-body-14-medium);
+  color: var(--color-text-primary);
+  line-height: 1.3;
+}
+
+.st-db-product-code {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  line-height: 1.25;
+}
+
+.st-db-category-cell {
+  font-size: var(--fs-caption-12);
+  color: var(--color-text-secondary);
+}
+
+.st-db-stock-cell {
+  font-size: var(--fs-caption-12);
+  color: var(--color-text-secondary);
+}
+
+.st-db-stock-cell strong {
+  font-weight: var(--fw-heading-16);
+  color: var(--color-text-primary);
+}
+
+.st-db-expiry-cell {
+  font-size: var(--fs-caption-12);
+  color: var(--color-text-primary);
+}
+
+.st-db-expiry-cell.is-muted {
+  color: var(--color-text-secondary);
+}
+
+.st-db-actions-cell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.st-db-action-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--color-border-default);
+  background-color: #ffffff;
+  color: var(--color-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.st-db-action-btn--delete {
+  color: var(--color-danger-500);
+}
+
+.st-db-empty-state {
+  text-align: center;
+  padding: 24px 16px;
+  font-size: var(--fs-caption-12);
+  color: var(--color-text-secondary);
+}
+
+.st-db-card-footer {
+  padding: 12px 20px;
+  border-top: 1px solid var(--color-border-default);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.st-db-footer-info {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+
+.st-db-pagination {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.st-db-page-btn {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 7px;
+  border: 1px solid var(--color-border-default);
+  background-color: #ffffff;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: var(--fw-body-14-medium);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.st-db-page-btn.is-active {
+  background-color: var(--color-brand-800);
+  border-color: var(--color-brand-800);
+  color: #ffffff;
+}
+
+.st-db-page-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.st-db-page-ellipsis {
+  padding: 0 2px;
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+
+.st-db-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.st-db-modal-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.st-db-modal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.st-db-modal-field label {
+  font-size: var(--fs-caption-12);
+  font-weight: var(--fw-body-14-medium);
+  color: var(--color-text-primary);
+}
+
+.st-db-modal-field input,
+.st-db-modal-field select {
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border-default);
+  font-size: var(--fs-caption-12);
+  color: var(--color-text-primary);
+  background-color: #ffffff;
+}
+
+.st-db-modal-field input.st-db-input-highlight {
+  border-color: var(--color-brand-600);
+}
+
+.st-db-modal-field input:focus,
+.st-db-modal-field select:focus {
+  outline: none;
+  border-color: var(--color-brand-600);
+}
+
+.st-db-modal-info-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background-color: #eff6ff;
+}
+
+.st-db-modal-info-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background-color: #ffffff;
+  color: var(--color-info-600);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.st-db-modal-info-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.st-db-modal-info-text strong {
+  font-size: var(--fs-caption-12);
+  font-weight: var(--fw-body-14-medium);
+  color: var(--color-info-600);
+}
+
+.st-db-modal-info-text span {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+
+.st-db-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.st-db-modal-cancel {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border-default);
+  background-color: #ffffff;
+  color: var(--color-text-primary);
+  font-size: var(--fs-caption-12);
+  font-weight: var(--fw-body-14-medium);
+}
+
+.st-db-modal-submit {
+  height: 38px;
+  padding: 0 18px;
+  gap: 6px;
+  border: none;
+  border-radius: 10px;
+  background-color: var(--color-brand-600);
+  color: #ffffff;
+  font-size: var(--fs-caption-12);
+  font-weight: var(--fw-body-14-medium);
+}
+
+.st-db-delete-dialog {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 6px 4px 2px;
+  gap: 10px;
+}
+
+.st-db-delete-icon-wrap {
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  background-color: #fef2f2;
+  color: var(--color-danger-500);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
+}
+
+.st-db-delete-title {
+  margin: 0;
+  font-size: var(--fs-heading-16);
+  font-weight: var(--fw-heading-16);
+  color: var(--color-text-primary);
+}
+
+.st-db-delete-desc {
+  margin: 0;
+  font-size: var(--fs-caption-12);
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.st-db-delete-actions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.st-db-delete-cancel {
+  width: 100%;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border-default);
+  background-color: #ffffff;
+  color: var(--color-text-primary);
+  font-size: var(--fs-caption-12);
+  font-weight: var(--fw-body-14-medium);
+}
+
+.st-db-delete-confirm {
+  width: 100%;
+  height: 40px;
+  gap: 6px;
+  border: none;
+  border-radius: 10px;
+  background-color: var(--color-danger-500);
+  color: #ffffff;
+  font-size: var(--fs-caption-12);
+  font-weight: var(--fw-body-14-medium);
+}
+
+@media (max-width: 1024px) {
+  .st-db-toolbar {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .st-db-add-btn {
+    justify-self: start;
+  }
+}
+
+@media (max-width: 640px) {
+  .st-db-toolbar {
+    grid-template-columns: 1fr;
+  }
+
+  .st-db-modal-row {
+    grid-template-columns: 1fr;
+  }
+
+  .st-db-delete-actions {
+    grid-template-columns: 1fr;
+  }
+}

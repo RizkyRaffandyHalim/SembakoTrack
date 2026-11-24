@@ -1,0 +1,4 @@
+.st-stat-card {
+  display: flex;
+  flex-direction: column;
+}

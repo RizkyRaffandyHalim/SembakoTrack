@@ -1,0 +1,11 @@
+.st-main-layout {
+  display: flex;
+  min-height: 100vh;
+  background-color: var(--color-bg-canvas);
+}
+
+.st-main-content {
+  flex: 1;
+  min-width: 0;
+  padding: 24px 28px;
+}
