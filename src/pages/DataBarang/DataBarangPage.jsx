@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -28,7 +28,7 @@ import {
 } from '../../data/dummyInventory';
 import './DataBarangPage.css';
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 10;
 
 const satuanOptions = [
   'bungkus',
@@ -163,7 +163,8 @@ export default function DataBarangPage() {
   };
 
   const handleCategoryDropdown = (event) => {
-    setSelectedCategory(event.target.value);
+    const value = event.target.value;
+    setSelectedCategory(value === 'Semua Kategori' ? 'Semua' : value);
     setCurrentPage(1);
   };
 
@@ -252,16 +253,25 @@ export default function DataBarangPage() {
     closeModal();
   };
 
-  const isDefaultCatalog =
-    items.length === dataBarangItems.length &&
-    selectedCategory === 'Semua' &&
-    selectedStatus === 'Semua Status' &&
-    !combinedQuery;
-
-  const headerSubtitleCount = isDefaultCatalog ? 128 : filteredItems.length;
-  const startRange = filteredItems.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
+  const startRange =
+    filteredItems.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
   const endRange = Math.min(safePage * PAGE_SIZE, filteredItems.length);
-  const footerTotalCount = isDefaultCatalog ? 128 : filteredItems.length;
+
+  const pageNumbers = useMemo(() => {
+    if (totalPages <= 4) {
+      return Array.from({ length: totalPages }, (_, index) => index + 1);
+    }
+
+    if (safePage <= 3) {
+      return [1, 2, 3];
+    }
+
+    if (safePage >= totalPages - 2) {
+      return [totalPages - 2, totalPages - 1, totalPages];
+    }
+
+    return [safePage - 1, safePage, safePage + 1];
+  }, [safePage, totalPages]);
 
   return (
     <section className="st-page st-db-page">
@@ -360,7 +370,7 @@ export default function DataBarangPage() {
         <div className="st-db-card-header">
           <h2 className="st-db-card-title">Daftar Barang</h2>
           <p className="st-db-card-subtitle">
-            Menampilkan {paginatedItems.length} dari {headerSubtitleCount} barang
+            Menampilkan {paginatedItems.length} dari {filteredItems.length} barang
           </p>
         </div>
 
@@ -451,7 +461,7 @@ export default function DataBarangPage() {
 
         <div className="st-db-card-footer">
           <span className="st-db-footer-info">
-            Menampilkan {startRange}–{endRange} dari {footerTotalCount} barang
+            Menampilkan {startRange}–{endRange} dari {filteredItems.length} barang
           </span>
 
           <div className="st-db-pagination" aria-label="Navigasi halaman tabel">
@@ -465,52 +475,67 @@ export default function DataBarangPage() {
               <ChevronLeft size={14} />
             </button>
 
-            <button
-              type="button"
-              className={`st-db-page-btn ${safePage === 1 ? 'is-active' : ''}`}
-              onClick={() => setCurrentPage(1)}
-            >
-              1
-            </button>
+            {pageNumbers.map((num, index) => (
+              <Fragment key={num}>
+                {index === 0 && num > 2 && (
+                  <>
+                    <button
+                      type="button"
+                      className="st-db-page-btn"
+                      onClick={() => setCurrentPage(1)}
+                    >
+                      1
+                    </button>
+                    <span className="st-db-page-ellipsis" aria-hidden="true">
+                      ...
+                    </span>
+                  </>
+                )}
 
-            {totalPages >= 2 && (
-              <button
-                type="button"
-                className={`st-db-page-btn ${safePage === 2 ? 'is-active' : ''}`}
-                onClick={() => setCurrentPage(2)}
-              >
-                2
-              </button>
+                {index > 0 && num - pageNumbers[index - 1] > 1 && (
+                  <span className="st-db-page-ellipsis" aria-hidden="true">
+                    ...
+                  </span>
+                )}
+
+                <button
+                  type="button"
+                  className={`st-db-page-btn ${
+                    safePage === num ? 'is-active' : ''
+                  }`}
+                  onClick={() => setCurrentPage(num)}
+                >
+                  {num}
+                </button>
+              </Fragment>
+            ))}
+
+            {pageNumbers[pageNumbers.length - 1] < totalPages - 1 && (
+              <span className="st-db-page-ellipsis" aria-hidden="true">
+                ...
+              </span>
             )}
 
-            {totalPages >= 3 && (
+            {pageNumbers[pageNumbers.length - 1] < totalPages && (
               <button
                 type="button"
-                className={`st-db-page-btn ${safePage === 3 ? 'is-active' : ''}`}
-                onClick={() => setCurrentPage(3)}
+                className={`st-db-page-btn ${
+                  safePage === totalPages ? 'is-active' : ''
+                }`}
+                onClick={() => setCurrentPage(totalPages)}
               >
-                3
+                {totalPages}
               </button>
             )}
-
-            <span className="st-db-page-ellipsis" aria-hidden="true">
-              ...
-            </span>
-
-            <button
-              type="button"
-              className={`st-db-page-btn ${safePage === 16 ? 'is-active' : ''}`}
-              onClick={() => setCurrentPage(Math.min(16, totalPages))}
-            >
-              16
-            </button>
-
+            
             <button
               type="button"
               className="st-db-page-btn"
               aria-label="Halaman berikutnya"
               disabled={safePage >= totalPages}
-              onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+              onClick={() =>
+                setCurrentPage((prev) => Math.min(totalPages, prev + 1))
+              }
             >
               <ChevronRight size={14} />
             </button>

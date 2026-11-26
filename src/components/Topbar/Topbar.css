@@ -4,6 +4,11 @@
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 20px;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background-color: var(--color-bg-canvas);
+  padding: 12px 0;
 }
 
 .st-topbar-titles {

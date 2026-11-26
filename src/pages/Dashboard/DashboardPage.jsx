@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Calendar,
@@ -29,6 +29,23 @@ const maxChartValue = Math.max(
 export default function DashboardPage() {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
+
+  const [currentDate, setCurrentDate] = useState(() => new Date());
+
+  useEffect(() => {
+    const dateInterval = setInterval(() => {
+      setCurrentDate(new Date());
+    }, 60000);
+
+    return () => clearInterval(dateInterval);
+  }, []);
+
+  const greetingDateBadge = currentDate.toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
 
   const filteredAttention = useMemo(() => {
     const keyword = searchQuery.trim().toLowerCase();
@@ -94,7 +111,6 @@ export default function DashboardPage() {
         subtitle="Ringkasan stok dan kadaluwarsa toko hari ini"
         searchValue={searchQuery}
         onSearchChange={(event) => setSearchQuery(event.target.value)}
-        dateLabel={dashboardSummary.topbarDateLabel}
         notifications={notifications}
       />
 
@@ -102,7 +118,7 @@ export default function DashboardPage() {
         <div className="st-dash-hero-main">
           <div className="st-dash-hero-date-pill">
             <Calendar size={12} />
-            <span>{dashboardSummary.greetingDateBadge}</span>
+            <span>{greetingDateBadge}</span>
           </div>
 
           <h2 className="st-dash-hero-title">{dashboardSummary.greetingTitle}</h2>

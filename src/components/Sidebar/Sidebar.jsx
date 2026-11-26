@@ -16,7 +16,10 @@ import {
 } from 'lucide-react';
 import OverlayModal from '../OverlayModal/OverlayModal';
 import Button from '../Button/Button';
-import { storeProfile } from '../../data/dummyInventory';
+import {
+  storeProfile,
+  kadaluwarsaBatchRows,
+} from '../../data/dummyInventory';
 import './Sidebar.css';
 
 const mainMenu = [
@@ -27,7 +30,12 @@ const mainMenu = [
 ];
 
 const monitoringMenu = [
-  { label: 'Kadaluwarsa', to: '/kadaluwarsa', icon: CalendarClock, badge: '12', badgeType: 'count' },
+  {
+    label: 'Kadaluwarsa',
+    to: '/kadaluwarsa',
+    icon: CalendarClock,
+    badgeType: 'count',
+  },
   { label: 'Riwayat Stok', to: '/riwayat-stok', icon: History },
 ];
 
@@ -40,6 +48,11 @@ export default function Sidebar() {
   const navigate = useNavigate();
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
 
+  // Menghitung jumlah batch yang sudah kadaluwarsa
+  const expiredCount = kadaluwarsaBatchRows.filter(
+    (item) => item.status === 'Kadaluwarsa'
+  ).length;
+
   const handleConfirmLogout = () => {
     setIsLogoutOpen(false);
     navigate('/login');
@@ -49,6 +62,10 @@ export default function Sidebar() {
     <ul className="st-sidebar-list">
       {items.map((item) => {
         const IconComponent = item.icon;
+
+        const badge =
+          item.badgeType === 'count' ? expiredCount : item.badge;
+
         return (
           <li key={item.to} className="st-sidebar-item">
             <NavLink
@@ -59,13 +76,14 @@ export default function Sidebar() {
             >
               <IconComponent size={16} className="st-sidebar-icon" />
               <span className="st-sidebar-label">{item.label}</span>
-              {item.badge && (
+
+              {badge !== undefined && badge !== null && badge !== 0 && (
                 <span
                   className={`st-sidebar-badge ${
                     item.badgeType === 'new' ? 'is-new' : 'is-count'
                   }`}
                 >
-                  {item.badge}
+                  {badge}
                 </span>
               )}
             </NavLink>

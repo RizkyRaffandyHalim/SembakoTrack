@@ -350,7 +350,7 @@
 }
 
 .st-rs-page-btn.is-active {
-  background-color: var(--color-sidebar-900);
+  background-color: var(--color-brand-800);
   border-color: var(--color-sidebar-900);
   color: #ffffff;
   font-weight: var(--fw-body-14-medium);

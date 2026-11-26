@@ -23,8 +23,7 @@ import {
 } from '../../data/dummyInventory';
 import './KadaluwarsaPage.css';
 
-const PAGE_SIZE = 9;
-const TOTAL_PAGES = 16;
+const PAGE_SIZE = 10;
 
 function renderSummaryIcon(tone) {
   if (tone === 'green') return <CheckCircle2 size={16} />;
@@ -56,41 +55,82 @@ export default function KadaluwarsaPage() {
 
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+
     return rows.filter((row) => {
       const matchesStatus =
         activeFilter === 'Semua' || row.status === activeFilter;
+
       const matchesSearch =
         !q ||
         row.name.toLowerCase().includes(q) ||
         row.category.toLowerCase().includes(q);
+
       return matchesStatus && matchesSearch;
     });
   }, [rows, activeFilter, searchQuery]);
 
-  const visibleRows = useMemo(() => {
-    if (currentPage === 1) {
-      return filteredRows.slice(0, PAGE_SIZE);
-    }
-    const start = ((currentPage - 1) % Math.max(1, filteredRows.length)) * 0;
-    return filteredRows.slice(start, PAGE_SIZE);
-  }, [filteredRows, currentPage]);
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredRows.length / PAGE_SIZE)
+  );
 
-  const totalCountLabel =
-    activeFilter === 'Semua' && !searchQuery.trim()
-      ? 142
-      : filteredRows.length;
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+
+  const visibleRows = useMemo(() => {
+    const startIndex = (safeCurrentPage - 1) * PAGE_SIZE;
+
+    return filteredRows.slice(
+      startIndex,
+      startIndex + PAGE_SIZE
+    );
+  }, [filteredRows, safeCurrentPage]);
+
+  const startItem =
+    filteredRows.length === 0
+      ? 0
+      : (safeCurrentPage - 1) * PAGE_SIZE + 1;
+
+  const endItem = Math.min(
+    safeCurrentPage * PAGE_SIZE,
+    filteredRows.length
+  );
+
+  const pageNumbers = useMemo(() => {
+    if (totalPages <= 3) {
+      return Array.from(
+        { length: totalPages },
+        (_, index) => index + 1
+      );
+    }
+
+    if (safeCurrentPage <= 3) {
+      return [1, 2, 3];
+    }
+
+    if (safeCurrentPage >= totalPages - 2) {
+      return [
+        totalPages - 2,
+        totalPages - 1,
+        totalPages,
+      ];
+    }
+
+    return [
+      safeCurrentPage - 1,
+      safeCurrentPage,
+      safeCurrentPage + 1,
+    ];
+  }, [safeCurrentPage, totalPages]);
 
   const handleConfirmPullBatch = () => {
     if (!batchToPull) return;
-    setRows((prev) => prev.filter((item) => item.id !== batchToPull.id));
+
+    setRows((prev) =>
+      prev.filter((item) => item.id !== batchToPull.id)
+    );
+
     setBatchToPull(null);
   };
-
-  const pageNumbers = useMemo(() => {
-    if (currentPage <= 3) return [1, 2, 3];
-    if (currentPage >= TOTAL_PAGES) return [14, 15, 16];
-    return [currentPage - 1, currentPage, currentPage + 1];
-  }, [currentPage]);
 
   return (
     <section className="st-page st-kd-page">
@@ -112,7 +152,9 @@ export default function KadaluwarsaPage() {
             key={card.id}
             className="st-kd-summary-card"
             onClick={() => {
-              setActiveFilter((prev) => (prev === card.id ? 'Semua' : card.id));
+              setActiveFilter((prev) =>
+                prev === card.id ? 'Semua' : card.id
+              );
               setCurrentPage(1);
             }}
           >
@@ -124,7 +166,9 @@ export default function KadaluwarsaPage() {
                 >
                   {renderSummaryIcon(card.tone)}
                 </span>
-                <span className="st-kd-summary-label">{card.label}</span>
+                <span className="st-kd-summary-label">
+                  {card.label}
+                </span>
               </div>
 
               <svg
@@ -145,7 +189,9 @@ export default function KadaluwarsaPage() {
               </svg>
             </div>
 
-            <strong className="st-kd-summary-value">{card.count}</strong>
+            <strong className="st-kd-summary-value">
+              {card.count}
+            </strong>
           </div>
         ))}
       </div>
@@ -162,6 +208,7 @@ export default function KadaluwarsaPage() {
           <div className="st-kd-chips">
             {kadaluwarsaFilterChips.map((chip) => {
               const isActive = activeFilter === chip.id;
+
               return (
                 <button
                   key={chip.id}
@@ -173,7 +220,9 @@ export default function KadaluwarsaPage() {
                   }}
                 >
                   <span>{chip.label}</span>
-                  <span className="st-kd-chip-count">{chip.count}</span>
+                  <span className="st-kd-chip-count">
+                    {chip.count}
+                  </span>
                 </button>
               );
             })}
@@ -181,7 +230,7 @@ export default function KadaluwarsaPage() {
 
           <div className="st-kd-rule-note">
             <Info size={13} className="st-kd-rule-icon" />
-            <span>Mendekati (kurang dari 30 hari)</span>
+            <span>Mendekati (kurang dari 14 hari)</span>
           </div>
         </div>
 
@@ -216,7 +265,9 @@ export default function KadaluwarsaPage() {
                       </div>
                     </div>
                   </td>
-                  <td className="st-kd-muted-cell">{row.entryDate}</td>
+                  <td className="st-kd-muted-cell">
+                    {row.entryDate}
+                  </td>
                   <td className="st-kd-qty-cell">
                     {row.quantity} {row.unit}
                   </td>
@@ -231,7 +282,9 @@ export default function KadaluwarsaPage() {
                   </td>
                   <td>
                     {row.remainingTone === 'none' ? (
-                      <span className="st-kd-muted-cell">{row.remainingText}</span>
+                      <span className="st-kd-muted-cell">
+                        {row.remainingText}
+                      </span>
                     ) : (
                       <div className="st-kd-remaining-wrap">
                         <span
@@ -242,7 +295,9 @@ export default function KadaluwarsaPage() {
                         <span className="st-kd-progress-track">
                           <span
                             className={`st-kd-progress-fill is-${row.remainingTone}`}
-                            style={{ width: `${row.progressPercent}%` }}
+                            style={{
+                              width: `${row.progressPercent}%`,
+                            }}
                           />
                         </span>
                       </div>
@@ -265,7 +320,9 @@ export default function KadaluwarsaPage() {
                         type="button"
                         className="st-kd-view-btn"
                         aria-label={`Lihat detail ${row.name}`}
-                        onClick={() => navigate(`/data-barang/${row.productId}`)}
+                        onClick={() =>
+                          navigate(`/data-barang/${row.productId}`)
+                        }
                       >
                         <Eye size={14} />
                       </button>
@@ -273,13 +330,21 @@ export default function KadaluwarsaPage() {
                   </td>
                 </tr>
               ))}
+
+              {visibleRows.length === 0 && (
+                <tr>
+                  <td colSpan="7" className="st-kd-muted-cell">
+                    Tidak ada data batch yang ditemukan.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
 
         <div className="st-kd-footer">
           <span className="st-kd-footer-info">
-            Menampilkan 1–{visibleRows.length} dari {totalCountLabel} batch
+            Menampilkan {startItem}–{endItem} dari {filteredRows.length} batch
           </span>
 
           <div className="st-kd-pagination">
@@ -287,8 +352,10 @@ export default function KadaluwarsaPage() {
               type="button"
               className="st-kd-page-btn"
               aria-label="Halaman sebelumnya"
-              disabled={currentPage === 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              disabled={safeCurrentPage === 1}
+              onClick={() =>
+                setCurrentPage((p) => Math.max(1, p - 1))
+              }
             >
               <ChevronLeft size={14} />
             </button>
@@ -298,7 +365,7 @@ export default function KadaluwarsaPage() {
                 key={num}
                 type="button"
                 className={`st-kd-page-btn ${
-                  currentPage === num ? 'is-active' : ''
+                  safeCurrentPage === num ? 'is-active' : ''
                 }`}
                 onClick={() => setCurrentPage(num)}
               >
@@ -306,25 +373,27 @@ export default function KadaluwarsaPage() {
               </button>
             ))}
 
-            <span className="st-kd-page-ellipsis">...</span>
+            {pageNumbers[pageNumbers.length - 1] < totalPages - 1 && (
+              <>
+                <span className="st-kd-page-ellipsis">...</span>
 
-            <button
-              type="button"
-              className={`st-kd-page-btn ${
-                currentPage === TOTAL_PAGES ? 'is-active' : ''
-              }`}
-              onClick={() => setCurrentPage(TOTAL_PAGES)}
-            >
-              {TOTAL_PAGES}
-            </button>
+                <button
+                  type="button"
+                  className="st-kd-page-btn"
+                  onClick={() => setCurrentPage(totalPages)}
+                >
+                  {totalPages}
+                </button>
+              </>
+            )}
 
             <button
               type="button"
               className="st-kd-page-btn"
               aria-label="Halaman berikutnya"
-              disabled={currentPage === TOTAL_PAGES}
+              disabled={safeCurrentPage === totalPages}
               onClick={() =>
-                setCurrentPage((p) => Math.min(TOTAL_PAGES, p + 1))
+                setCurrentPage((p) => Math.min(totalPages, p + 1))
               }
             >
               <ChevronRight size={14} />
@@ -344,7 +413,9 @@ export default function KadaluwarsaPage() {
             <div className="st-kd-pull-icon-wrap" aria-hidden="true">
               <AlertTriangle size={20} />
             </div>
-            <h3 className="st-kd-pull-title">Tarik {batchToPull.name}?</h3>
+            <h3 className="st-kd-pull-title">
+              Tarik {batchToPull.name}?
+            </h3>
             <p className="st-kd-pull-desc">
               Batch kadaluwarsa sebanyak {batchToPull.quantity}{' '}
               {batchToPull.unit} akan ditarik dari stok rak.

@@ -55,7 +55,6 @@ export default function Topbar({
   subtitle,
   searchValue = '',
   onSearchChange,
-  dateLabel = 'Jumat, 20 Nov 2026',
   notifications = [],
   badgeCount,
 }) {
@@ -66,6 +65,23 @@ export default function Topbar({
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [internalSearch, setInternalSearch] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+
+  const [currentDate, setCurrentDate] = useState(() => new Date());
+
+  useEffect(() => {
+    const dateInterval = setInterval(() => {
+      setCurrentDate(new Date());
+    }, 60000);
+
+    return () => clearInterval(dateInterval);
+  }, []);
+
+  const formattedDate = currentDate.toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
 
   const activeSearchValue =
     onSearchChange !== undefined ? searchValue : internalSearch;
@@ -110,21 +126,29 @@ export default function Topbar({
 
   useEffect(() => {
     if (Array.isArray(notifications) && notifications.length > 0) {
-      setNotifItems(
-        notifications.map((item, idx) => ({
-          id: item.id || `notif-${idx}`,
-          type:
-            item.type ||
-            (String(item.detail || '').toLowerCase().includes('Kadaluwarsa')
-              ? 'expired'
-              : String(item.detail || '').toLowerCase().includes('hari lagi')
-                ? 'warning'
-                : 'success'),
-          title: item.title,
-          detail: item.detail,
-          time: item.time || (idx === 0 ? '5 mnt' : idx === 1 ? '1 jam' : '3 jam'),
-          unread: item.unread !== undefined ? item.unread : true,
-        }))
+      setNotifItems((prev) =>
+        notifications.map((item, idx) => {
+          const existingItem = prev.find(
+            (entry) => entry.id === (item.id || `notif-${idx}`)
+          );
+
+          return {
+            id: item.id || `notif-${idx}`,
+            type:
+              item.type ||
+              (String(item.detail || '').toLowerCase().includes('Kadaluwarsa')
+                ? 'expired'
+                : String(item.detail || '').toLowerCase().includes('hari lagi')
+                  ? 'warning'
+                  : 'success'),
+            title: item.title,
+            detail: item.detail,
+            time: item.time || (idx === 0 ? '5 mnt' : idx === 1 ? '1 jam' : '3 jam'),
+            unread:
+              existingItem?.unread ??
+              (item.unread !== undefined ? item.unread : true),
+          };
+        })
       );
     }
   }, [notifications]);
@@ -201,15 +225,20 @@ export default function Topbar({
   };
 
   const unreadCount = notifItems.filter((n) => n.unread).length;
-  const displayBadge =
-    typeof badgeCount === 'number'
-      ? badgeCount
-      : unreadCount > 0
-        ? unreadCount
-        : notifItems.length;
+  const displayBadge = unreadCount;
 
   const handleMarkAllRead = () => {
-    setNotifItems((prev) => prev.map((entry) => ({ ...entry, unread: false })));
+    setNotifItems((prev) =>
+      prev.map((entry) => ({ ...entry, unread: false }))
+    );
+  };
+
+  const handleMarkSingleRead = (id) => {
+    setNotifItems((prev) =>
+      prev.map((entry) =>
+        entry.id === id ? { ...entry, unread: false } : entry
+      )
+    );
   };
 
   const renderNotifIcon = (type) => {
@@ -316,7 +345,7 @@ export default function Topbar({
 
         <div className="st-topbar-date">
           <Calendar size={15} className="st-topbar-date-icon" />
-          <span>{dateLabel}</span>
+          <span>{formattedDate}</span>
         </div>
 
         <div className="st-topbar-notif-wrapper" ref={wrapperRef}>
@@ -360,6 +389,17 @@ export default function Topbar({
                   <li
                     key={item.id}
                     className={`st-topbar-notif-item ${item.unread ? 'is-unread' : ''}`}
+                    onClick={() => handleMarkSingleRead(item.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        handleMarkSingleRead(item.id);
+                      }
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${item.title}, ${item.unread ? 'belum dibaca' : 'sudah dibaca'}`}
+                    style={{ cursor: 'pointer' }}
                   >
                     {renderNotifIcon(item.type)}
                     <div className="st-topbar-notif-content">

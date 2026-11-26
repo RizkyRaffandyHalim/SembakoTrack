@@ -19,7 +19,7 @@ import {
 } from '../../data/dummyInventory';
 import './RiwayatStokPage.css';
 
-const TOTAL_PAGES = 6;
+const PAGE_SIZE = 10;
 
 export default function RiwayatStokPage() {
   const [selectedPeriode, setSelectedPeriode] = useState(
@@ -29,6 +29,11 @@ export default function RiwayatStokPage() {
   const [historySearch, setHistorySearch] = useState('');
   const [topbarSearch, setTopbarSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+
+  const handleStatCardClick = (filter) => {
+    setTypeFilter(filter);
+    setCurrentPage(1);
+  };
 
   const notifications = useMemo(
     () =>
@@ -76,6 +81,42 @@ export default function RiwayatStokPage() {
     [filteredGroups]
   );
 
+  const totalPages = Math.max(1, Math.ceil(matchedCount / PAGE_SIZE));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+
+  const startIndex = (safeCurrentPage - 1) * PAGE_SIZE;
+  const endIndex = Math.min(startIndex + PAGE_SIZE, matchedCount);
+
+  const paginatedGroups = useMemo(() => {
+    let currentIndex = 0;
+    const result = [];
+
+    filteredGroups.forEach((grp) => {
+      const groupStart = currentIndex;
+      const groupEnd = currentIndex + grp.items.length;
+
+      const visibleStart = Math.max(groupStart, startIndex);
+      const visibleEnd = Math.min(groupEnd, endIndex);
+
+      if (visibleStart < visibleEnd) {
+        result.push({
+          ...grp,
+          items: grp.items.slice(
+            visibleStart - groupStart,
+            visibleEnd - groupStart
+          ),
+        });
+      }
+
+      currentIndex = groupEnd;
+    });
+
+    return result;
+  }, [filteredGroups, startIndex, endIndex]);
+
+  const startItem = matchedCount === 0 ? 0 : startIndex + 1;
+  const endItem = endIndex;
+
   const isDefaultView =
     selectedPeriode === riwayatPeriodeOptions[0].id &&
     typeFilter === 'Semua Jenis' &&
@@ -99,10 +140,24 @@ export default function RiwayatStokPage() {
   }, [isDefaultView, activePeriode, filteredGroups]);
 
   const pageNumbers = useMemo(() => {
-    if (currentPage <= 3) return [1, 2, 3];
-    if (currentPage >= TOTAL_PAGES) return [4, 5, 6];
-    return [currentPage - 1, currentPage, currentPage + 1];
-  }, [currentPage]);
+    if (totalPages <= 4) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+
+    if (safeCurrentPage <= 3) {
+      return [1, 2, 3];
+    }
+
+    if (safeCurrentPage >= totalPages - 2) {
+      return [totalPages - 2, totalPages - 1, totalPages];
+    }
+
+    return [
+      safeCurrentPage - 1,
+      safeCurrentPage,
+      safeCurrentPage + 1,
+    ];
+  }, [safeCurrentPage, totalPages]);
 
   return (
     <section className="st-page st-rs-page">
@@ -172,7 +227,21 @@ export default function RiwayatStokPage() {
       </div>
 
       <div className="st-rs-stats-grid">
-        <div className="st-rs-stat-card">
+        <div
+          className={`st-rs-stat-card ${
+            typeFilter === 'Semua Jenis' ? 'is-active' : ''
+          }`}
+          role="button"
+          tabIndex={0}
+          aria-pressed={typeFilter === 'Semua Jenis'}
+          onClick={() => handleStatCardClick('Semua Jenis')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleStatCardClick('Semua Jenis');
+            }
+          }}
+        >
           <div className="st-rs-stat-top">
             <div className="st-rs-stat-label-group">
               <span className="st-rs-stat-icon is-green" aria-hidden="true">
@@ -200,7 +269,21 @@ export default function RiwayatStokPage() {
           <strong className="st-rs-stat-value">{displayedTotalTx}</strong>
         </div>
 
-        <div className="st-rs-stat-card">
+        <div
+          className={`st-rs-stat-card ${
+            typeFilter === 'Masuk' ? 'is-active' : ''
+          }`}
+          role="button"
+          tabIndex={0}
+          aria-pressed={typeFilter === 'Masuk'}
+          onClick={() => handleStatCardClick('Masuk')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleStatCardClick('Masuk');
+            }
+          }}
+        >
           <div className="st-rs-stat-top">
             <div className="st-rs-stat-label-group">
               <span className="st-rs-stat-icon is-blue" aria-hidden="true">
@@ -228,7 +311,21 @@ export default function RiwayatStokPage() {
           <strong className="st-rs-stat-value">{displayedInCount}</strong>
         </div>
 
-        <div className="st-rs-stat-card">
+        <div
+          className={`st-rs-stat-card ${
+            typeFilter === 'Keluar' ? 'is-active' : ''
+          }`}
+          role="button"
+          tabIndex={0}
+          aria-pressed={typeFilter === 'Keluar'}
+          onClick={() => handleStatCardClick('Keluar')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleStatCardClick('Keluar');
+            }
+          }}
+        >
           <div className="st-rs-stat-top">
             <div className="st-rs-stat-label-group">
               <span className="st-rs-stat-icon is-violet" aria-hidden="true">
@@ -278,7 +375,15 @@ export default function RiwayatStokPage() {
               </tr>
             </thead>
             <tbody>
-              {filteredGroups.map((grp) => (
+              {paginatedGroups.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="st-rs-empty-cell">
+                    Tidak ada transaksi yang ditemukan.
+                  </td>
+                </tr>
+              )}
+
+              {paginatedGroups.map((grp) => (
                 <Fragment key={grp.id}>
                   <tr className="st-rs-group-row">
                     <td colSpan={6}>
@@ -347,7 +452,7 @@ export default function RiwayatStokPage() {
 
         <div className="st-rs-footer">
           <span className="st-rs-footer-info">
-            Menampilkan 1–{matchedCount} dari {displayedTotalTx} transaksi
+            Menampilkan {startItem}–{endItem} dari {matchedCount} transaksi
           </span>
 
           <div className="st-rs-pagination">
@@ -355,44 +460,68 @@ export default function RiwayatStokPage() {
               type="button"
               className="st-rs-page-btn"
               aria-label="Halaman sebelumnya"
-              disabled={currentPage === 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              disabled={safeCurrentPage === 1}
+              onClick={() =>
+                setCurrentPage((p) => Math.max(1, p - 1))
+              }
             >
               <ChevronLeft size={14} />
             </button>
 
-            {pageNumbers.map((num) => (
-              <button
-                key={num}
-                type="button"
-                className={`st-rs-page-btn ${
-                  currentPage === num ? 'is-active' : ''
-                }`}
-                onClick={() => setCurrentPage(num)}
-              >
-                {num}
-              </button>
+            {pageNumbers.map((num, index) => (
+              <Fragment key={num}>
+                {index === 0 && num > 2 && (
+                  <>
+                    <button
+                      type="button"
+                      className="st-rs-page-btn"
+                      onClick={() => setCurrentPage(1)}
+                    >
+                      1
+                    </button>
+                    <span className="st-rs-page-ellipsis">...</span>
+                  </>
+                )}
+
+                {index > 0 && num - pageNumbers[index - 1] > 1 && (
+                  <span className="st-rs-page-ellipsis">...</span>
+                )}
+
+                <button
+                  type="button"
+                  className={`st-rs-page-btn ${
+                    safeCurrentPage === num ? 'is-active' : ''
+                  }`}
+                  onClick={() => setCurrentPage(num)}
+                >
+                  {num}
+                </button>
+              </Fragment>
             ))}
 
-            <span className="st-rs-page-ellipsis">...</span>
+            {pageNumbers[pageNumbers.length - 1] < totalPages - 1 && (
+              <span className="st-rs-page-ellipsis">...</span>
+            )}
 
-            <button
-              type="button"
-              className={`st-rs-page-btn ${
-                currentPage === TOTAL_PAGES ? 'is-active' : ''
-              }`}
-              onClick={() => setCurrentPage(TOTAL_PAGES)}
-            >
-              {TOTAL_PAGES}
-            </button>
+            {pageNumbers[pageNumbers.length - 1] < totalPages && (
+              <button
+                type="button"
+                className={`st-rs-page-btn ${
+                  safeCurrentPage === totalPages ? 'is-active' : ''
+                }`}
+                onClick={() => setCurrentPage(totalPages)}
+              >
+                {totalPages}
+              </button>
+            )}
 
             <button
               type="button"
               className="st-rs-page-btn"
               aria-label="Halaman berikutnya"
-              disabled={currentPage === TOTAL_PAGES}
+              disabled={safeCurrentPage === totalPages}
               onClick={() =>
-                setCurrentPage((p) => Math.min(TOTAL_PAGES, p + 1))
+                setCurrentPage((p) => Math.min(totalPages, p + 1))
               }
             >
               <ChevronRight size={14} />
