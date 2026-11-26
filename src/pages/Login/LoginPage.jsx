@@ -119,7 +119,7 @@ export default function LoginPage() {
               </div>
               <h2 className="st-login-title">Masuk ke akun toko</h2>
               <p className="st-login-subtitle">
-                Selamat datang kembali, Pak Affan. Silakan masuk untuk
+                Selamat datang, Pak Affan. Silakan masuk terlebih dahulu.
               </p>
             </div>
 
