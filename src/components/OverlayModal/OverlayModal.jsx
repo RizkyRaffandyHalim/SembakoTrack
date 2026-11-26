@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import './OverlayModal.css';
 
@@ -14,7 +15,7 @@ export default function OverlayModal({
 }) {
   if (!isOpen) return null;
 
-  return (
+  return createPortal(
     <div
       className="st-overlay"
       role="dialog"
@@ -61,6 +62,7 @@ export default function OverlayModal({
           {children}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
