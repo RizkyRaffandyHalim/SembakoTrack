@@ -230,7 +230,7 @@ export default function KadaluwarsaPage() {
 
           <div className="st-kd-rule-note">
             <Info size={13} className="st-kd-rule-icon" />
-            <span>Mendekati (kurang dari 14 hari)</span>
+            <span>Mendekati (kurang dari 30 hari)</span>
           </div>
         </div>
 
@@ -396,7 +396,7 @@ export default function KadaluwarsaPage() {
                 setCurrentPage((p) => Math.min(totalPages, p + 1))
               }
             >
-              <ChevronRight size={14} />
+              <ChevronRight size={30} />
             </button>
           </div>
         </div>
