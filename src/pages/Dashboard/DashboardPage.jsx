@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Calendar,
@@ -13,30 +13,38 @@ import {
 import Topbar from '../../components/Topbar/Topbar';
 import Button from '../../components/Button/Button';
 import StatusBadge from '../../components/StatusBadge/StatusBadge';
-import {
-  dashboardSummary,
-  dailyFlowChart,
-  expiryBreakdown,
-  dashboardNeedsAttention,
-  dashboardRecentActivities,
-} from '../../data/dummyInventory';
+import { dashboardApi } from '../../api/inventoryApi';
 import './DashboardPage.css';
-
-const maxChartValue = Math.max(
-  ...dailyFlowChart.flatMap((entry) => [entry.masuk, entry.keluar])
-);
 
 export default function DashboardPage() {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
-
   const [currentDate, setCurrentDate] = useState(() => new Date());
+  const [summaryData, setSummaryData] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState('');
+
+  const loadDashboard = useCallback(async () => {
+    setIsLoading(true);
+    setErrorMessage('');
+    try {
+      const data = await dashboardApi.getSummary();
+      setSummaryData(data);
+    } catch (error) {
+      setErrorMessage(error.message || 'Gagal memuat ringkasan dashboard.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
 
   useEffect(() => {
     const dateInterval = setInterval(() => {
       setCurrentDate(new Date());
     }, 60000);
-
     return () => clearInterval(dateInterval);
   }, []);
 
@@ -47,35 +55,78 @@ export default function DashboardPage() {
     year: 'numeric',
   });
 
+  const dashboardSummary = useMemo(() => {
+    if (summaryData) return summaryData;
+    return {
+      greetingTitle: 'Selamat datang',
+      greetingSubtitle: 'Memuat ringkasan stok toko...',
+      quickCounts: { aman: 0, mendekati: 0, kadaluwarsa: 0 },
+      mainStats: [
+        { id: 'jenis-barang', label: 'Jenis Barang', value: 0, tone: 'green', targetRoute: '/data-barang' },
+        { id: 'barang-masuk', label: 'Barang Masuk', value: 0, tone: 'blue', targetRoute: '/barang-masuk' },
+        { id: 'barang-keluar', label: 'Barang Keluar', value: 0, tone: 'violet', targetRoute: '/barang-keluar' },
+        { id: 'perlu-diperiksa', label: 'Perlu Diperiksa', value: 0, tone: 'amber', targetRoute: '/kadaluwarsa' },
+      ],
+      dailyFlowChart: [],
+      expiryBreakdown: {
+        percentageLabel: '100%',
+        captionLabel: 'stok aman',
+        totalLabel: '0 jenis barang',
+        items: [
+          { key: 'aman', label: 'Aman', countText: '0 barang' },
+          { key: 'mendekati', label: 'Mendekati', countText: '0 barang' },
+          { key: 'kadaluwarsa', label: 'Kadaluwarsa', countText: '0 barang' },
+        ],
+      },
+      needsAttention: [],
+      recentActivities: [],
+    };
+  }, [summaryData]);
+
+  const dailyFlowChart = dashboardSummary.dailyFlowChart || [];
+  const expiryBreakdown = dashboardSummary.expiryBreakdown || {
+    percentageLabel: '100%',
+    captionLabel: 'stok aman',
+    totalLabel: '0 jenis barang',
+    items: [],
+  };
+  const maxChartValue = Math.max(
+    1,
+    ...dailyFlowChart.flatMap((entry) => [entry.masuk || 0, entry.keluar || 0])
+  );
+
   const filteredAttention = useMemo(() => {
+    const source = dashboardSummary.needsAttention || [];
     const keyword = searchQuery.trim().toLowerCase();
-    if (!keyword) return dashboardNeedsAttention;
-    return dashboardNeedsAttention.filter(
+    if (!keyword) return source;
+    return source.filter(
       (item) =>
         item.name.toLowerCase().includes(keyword) ||
         item.meta.toLowerCase().includes(keyword) ||
         item.status.toLowerCase().includes(keyword)
     );
-  }, [searchQuery]);
+  }, [dashboardSummary.needsAttention, searchQuery]);
 
   const filteredActivities = useMemo(() => {
+    const source = dashboardSummary.recentActivities || [];
     const keyword = searchQuery.trim().toLowerCase();
-    if (!keyword) return dashboardRecentActivities;
-    return dashboardRecentActivities.filter(
+    if (!keyword) return source;
+    return source.filter(
       (item) =>
         item.title.toLowerCase().includes(keyword) ||
         item.subtitle.toLowerCase().includes(keyword)
     );
-  }, [searchQuery]);
+  }, [dashboardSummary.recentActivities, searchQuery]);
 
   const notifications = useMemo(
     () =>
-      dashboardNeedsAttention.slice(0, 3).map((item) => ({
+      (dashboardSummary.needsAttention || []).slice(0, 3).map((item) => ({
         id: item.id,
+        type: item.status === 'Kadaluwarsa' ? 'expired' : 'warning',
         title: item.name,
         detail: `${item.remaining} · ${item.status}`,
       })),
-    []
+    [dashboardSummary.needsAttention]
   );
 
   const renderStatIcon = (tone) => {
@@ -113,6 +164,36 @@ export default function DashboardPage() {
         onSearchChange={(event) => setSearchQuery(event.target.value)}
         notifications={notifications}
       />
+
+      {errorMessage && (
+        <div
+          style={{
+            marginBottom: '14px',
+            padding: '12px 16px',
+            borderRadius: '10px',
+            backgroundColor: '#fef2f2',
+            border: '1px solid #fecaca',
+            color: '#991b1b',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            fontSize: '13px',
+          }}
+          role="alert"
+        >
+          <span>{errorMessage}</span>
+          <Button type="button" onClick={loadDashboard}>
+            Coba lagi
+          </Button>
+        </div>
+      )}
+
+      {isLoading && !summaryData && (
+        <p style={{ margin: '0 0 12px', fontSize: '13px', color: 'var(--color-text-secondary)' }}>
+          Memuat data dashboard dari server...
+        </p>
+      )}
 
       <div className="st-dash-hero">
         <div className="st-dash-hero-main">

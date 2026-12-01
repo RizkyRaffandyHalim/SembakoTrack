@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Upload,
@@ -16,13 +16,7 @@ import {
 import Topbar from '../../components/Topbar/Topbar';
 import Button from '../../components/Button/Button';
 import OverlayModal from '../../components/OverlayModal/OverlayModal';
-import {
-  dashboardSummary,
-  dashboardNeedsAttention,
-  dataBarangItems,
-  barangKeluarBatchesByProduct,
-  barangKeluarTodayList,
-} from '../../data/dummyInventory';
+import { productsApi, stockApi } from '../../api/inventoryApi';
 import './BarangKeluarPage.css';
 
 const keteranganOptions = [
@@ -42,46 +36,59 @@ const emptyBarangKeluarForm = {
 export default function BarangKeluarPage() {
   const navigate = useNavigate();
 
-  const [catalog, setCatalog] = useState(() =>
-    dataBarangItems.map((entry) => ({ ...entry }))
-  );
+  const [catalog, setCatalog] = useState([]);
   const [formState, setFormState] = useState(emptyBarangKeluarForm);
-  const [todayTransactions, setTodayTransactions] = useState(
-    barangKeluarTodayList
-  );
+  const [todayTransactions, setTodayTransactions] = useState([]);
+  const [batchInfo, setBatchInfo] = useState({ priorityLabel: '', batches: [] });
   const [topbarSearch, setTopbarSearch] = useState('');
   const [savedNotice, setSavedNotice] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
   const [savedReceipt, setSavedReceipt] = useState(null);
+
+  const loadData = useCallback(async () => {
+    setErrorMessage('');
+    try {
+      const [productsRes, todayRes] = await Promise.all([
+        productsApi.list(),
+        stockApi.getTodayOut(),
+      ]);
+      setCatalog(productsRes?.items || []);
+      setTodayTransactions(Array.isArray(todayRes) ? todayRes : []);
+    } catch (error) {
+      setErrorMessage(error.message || 'Gagal memuat data barang keluar.');
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const selectedProduct = useMemo(() => {
     if (!formState.selectedId) return null;
-    return (
-      catalog.find((entry) => entry.id === formState.selectedId) || null
-    );
+    return catalog.find((entry) => entry.id === formState.selectedId) || null;
   }, [catalog, formState.selectedId]);
 
-  const batchInfo = useMemo(() => {
+  useEffect(() => {
     if (!selectedProduct) {
-      return {
-        priorityLabel: '',
-        batches: [],
-      };
+      setBatchInfo({ priorityLabel: '', batches: [] });
+      return;
     }
-    const preset = barangKeluarBatchesByProduct[selectedProduct.id];
-    if (preset) {
-      return preset;
-    }
-    return {
-      priorityLabel: 'Batch #1',
-      batches: [
-        {
-          id: `DEF-${selectedProduct.id}-1`,
-          title: 'Batch #1',
-          meta: `${selectedProduct.stock} ${selectedProduct.unit} · exp. ${selectedProduct.expiryDate}`,
-          quantity: selectedProduct.stock,
-          isPriority: true,
-        },
-      ],
+    let active = true;
+    productsApi
+      .getBatches(selectedProduct.id, true)
+      .then((res) => {
+        if (active) {
+          setBatchInfo({
+            priorityLabel: res?.priorityLabel || '',
+            batches: Array.isArray(res?.batches) ? res.batches : [],
+          });
+        }
+      })
+      .catch(() => {
+        if (active) setBatchInfo({ priorityLabel: '', batches: [] });
+      });
+    return () => {
+      active = false;
     };
   }, [selectedProduct]);
 
@@ -93,55 +100,40 @@ export default function BarangKeluarPage() {
     : 0;
   const displayUnit = selectedProduct ? selectedProduct.unit : 'unit';
 
-  const notifications = useMemo(
-    () =>
-      dashboardNeedsAttention.slice(0, 3).map((entry) => ({
-        id: entry.id,
-        title: entry.name,
-        detail: `${entry.remaining} · ${entry.status}`,
-      })),
-    []
-  );
-
   const handleResetForm = () => {
     setFormState(emptyBarangKeluarForm);
     setSavedNotice('');
   };
 
-  const handleSubmitStockOut = (event) => {
+  const handleSubmitStockOut = async (event) => {
     event.preventDefault();
     if (!selectedProduct || numericQty <= 0 || isInsufficient) return;
 
-    const nextStock = currentStock - numericQty;
-    setCatalog((prev) =>
-      prev.map((entry) =>
-        entry.id === selectedProduct.id ? { ...entry, stock: nextStock } : entry
-      )
-    );
+    setErrorMessage('');
+    try {
+      const res = await stockApi.recordOut({
+        productId: selectedProduct.id,
+        batchId: batchInfo.batches[0]?.id || null,
+        quantity: numericQty,
+        reason: formState.reason,
+        exitDate: formState.exitDate || null,
+        note: formState.note || '',
+      });
 
-    const now = new Date();
-    const hh = String(now.getHours()).padStart(2, '0');
-    const mm = String(now.getMinutes()).padStart(2, '0');
-
-    const createdItem = {
-      id: `OUT-TODAY-${Date.now()}`,
-      name: selectedProduct.name,
-      meta: `${formState.reason} · ${hh}.${mm}`,
-      delta: `-${numericQty} ${selectedProduct.unit}`,
-      tone: formState.reason === 'Kadaluwarsa' ? 'red' : 'violet',
-    };
-
-    setTodayTransactions((prev) => [createdItem, ...prev]);
-    setSavedNotice(
-      `${selectedProduct.name} (-${numericQty} ${selectedProduct.unit}) berhasil dicatat.`
-    );
-    setSavedReceipt({
-      productName: selectedProduct.name,
-      reason: formState.reason,
-      removedText: `-${numericQty} ${selectedProduct.unit}`,
-      remainingText: `${nextStock} ${selectedProduct.unit}`,
-    });
-    setFormState(emptyBarangKeluarForm);
+      await loadData();
+      setSavedNotice(
+        `${selectedProduct.name} (-${numericQty} ${selectedProduct.unit}) berhasil dicatat.`
+      );
+      setSavedReceipt({
+        productName: selectedProduct.name,
+        reason: formState.reason,
+        removedText: `-${numericQty} ${selectedProduct.unit}`,
+        remainingText: `${res.endingStock} ${selectedProduct.unit}`,
+      });
+      setFormState(emptyBarangKeluarForm);
+    } catch (error) {
+      setErrorMessage(error.message || 'Gagal mencatat barang keluar.');
+    }
   };
 
   return (
@@ -157,9 +149,24 @@ export default function BarangKeluarPage() {
             navigate('/data-barang');
           }
         }}
-        dateLabel={dashboardSummary.topbarDateLabel}
-        notifications={notifications}
       />
+
+      {errorMessage && (
+        <div
+          style={{
+            marginBottom: '12px',
+            padding: '10px 14px',
+            borderRadius: '10px',
+            backgroundColor: '#fef2f2',
+            border: '1px solid #fecaca',
+            color: '#991b1b',
+            fontSize: '13px',
+          }}
+          role="alert"
+        >
+          {errorMessage}
+        </div>
+      )}
 
       <div className="st-bk-grid">
         <div className="st-bk-form-card">

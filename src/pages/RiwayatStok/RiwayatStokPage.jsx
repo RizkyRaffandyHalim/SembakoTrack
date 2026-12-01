@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   Filter,
@@ -11,46 +11,54 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import Topbar from '../../components/Topbar/Topbar';
-import {
-  dashboardSummary,
-  dashboardNeedsAttention,
-  riwayatPeriodeOptions,
-  riwayatTransaksiGroups,
-} from '../../data/dummyInventory';
+import { historyApi } from '../../api/inventoryApi';
 import './RiwayatStokPage.css';
 
 const PAGE_SIZE = 10;
 
+const defaultPeriods = [
+  { id: '7-hari', label: '7 Hari Terakhir', total: 0, masuk: 0, keluar: 0 },
+];
+
 export default function RiwayatStokPage() {
-  const [selectedPeriode, setSelectedPeriode] = useState(
-    riwayatPeriodeOptions[0].id
-  );
+  const [riwayatPeriodeOptions, setRiwayatPeriodeOptions] = useState(defaultPeriods);
+  const [riwayatTransaksiGroups, setRiwayatTransaksiGroups] = useState([]);
+  const [selectedPeriode, setSelectedPeriode] = useState('7-hari');
   const [typeFilter, setTypeFilter] = useState('Semua Jenis');
   const [historySearch, setHistorySearch] = useState('');
   const [topbarSearch, setTopbarSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+
+  const loadHistory = useCallback(async () => {
+    try {
+      const [periodsRes, groupsRes] = await Promise.all([
+        historyApi.getPeriods(),
+        historyApi.list({ period: selectedPeriode }),
+      ]);
+      if (Array.isArray(periodsRes) && periodsRes.length > 0) {
+        setRiwayatPeriodeOptions(periodsRes);
+      }
+      setRiwayatTransaksiGroups(Array.isArray(groupsRes) ? groupsRes : []);
+    } catch {
+      // Abaikan jika gagal
+    }
+  }, [selectedPeriode]);
+
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory]);
 
   const handleStatCardClick = (filter) => {
     setTypeFilter(filter);
     setCurrentPage(1);
   };
 
-  const notifications = useMemo(
-    () =>
-      dashboardNeedsAttention.slice(0, 3).map((entry) => ({
-        id: entry.id,
-        title: entry.name,
-        detail: `${entry.remaining} · ${entry.status}`,
-      })),
-    []
-  );
-
   const activePeriode = useMemo(() => {
     return (
       riwayatPeriodeOptions.find((p) => p.id === selectedPeriode) ||
       riwayatPeriodeOptions[0]
     );
-  }, [selectedPeriode]);
+  }, [riwayatPeriodeOptions, selectedPeriode]);
 
   const combinedQuery = `${historySearch} ${topbarSearch}`.trim().toLowerCase();
 
@@ -74,7 +82,7 @@ export default function RiwayatStokPage() {
         };
       })
       .filter((grp) => grp.items.length > 0);
-  }, [typeFilter, combinedQuery]);
+  }, [riwayatTransaksiGroups, typeFilter, combinedQuery]);
 
   const matchedCount = useMemo(
     () => filteredGroups.reduce((acc, grp) => acc + grp.items.length, 0),
@@ -118,7 +126,7 @@ export default function RiwayatStokPage() {
   const endItem = endIndex;
 
   const isDefaultView =
-    selectedPeriode === riwayatPeriodeOptions[0].id &&
+    selectedPeriode === (riwayatPeriodeOptions[0]?.id || '7-hari') &&
     typeFilter === 'Semua Jenis' &&
     !combinedQuery;
 
@@ -169,8 +177,6 @@ export default function RiwayatStokPage() {
           setTopbarSearch(e.target.value);
           setCurrentPage(1);
         }}
-        dateLabel={dashboardSummary.topbarDateLabel}
-        notifications={notifications}
       />
 
       <div className="st-rs-filter-row">

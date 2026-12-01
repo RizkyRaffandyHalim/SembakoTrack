@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   Store,
@@ -17,7 +17,7 @@ import {
 import OverlayModal from '../OverlayModal/OverlayModal';
 import Button from '../Button/Button';
 import { useAuth } from '../../context/authContextStore';
-import { kadaluwarsaBatchRows } from '../../data/dummyInventory';
+import { dashboardApi } from '../../api/inventoryApi';
 import './Sidebar.css';
 
 const mainMenu = [
@@ -47,6 +47,24 @@ export default function Sidebar() {
   const { user, store, logout } = useAuth();
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [quickCounts, setQuickCounts] = useState({ mendekati: 0, kadaluwarsa: 0 });
+
+  useEffect(() => {
+    let active = true;
+    dashboardApi
+      .getSummary()
+      .then((data) => {
+        if (!active || !data?.quickCounts) return;
+        setQuickCounts({
+          mendekati: data.quickCounts.mendekati || 0,
+          kadaluwarsa: data.quickCounts.kadaluwarsa || 0,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const activeProfile = {
     appName: store?.appName || 'SembakoTrack',
@@ -56,10 +74,7 @@ export default function Sidebar() {
     initials: user?.initials || 'BA',
   };
 
-  // Menghitung jumlah batch yang sudah kadaluwarsa
-  const expiredCount = kadaluwarsaBatchRows.filter(
-    (item) => item.status === 'Kadaluwarsa'
-  ).length;
+  const expiredCount = quickCounts.kadaluwarsa;
 
   const handleConfirmLogout = async () => {
     setIsLoggingOut(true);
@@ -139,7 +154,7 @@ export default function Sidebar() {
           <span className="st-sidebar-alert-title">Perlu diperiksa</span>
         </div>
         <p className="st-sidebar-alert-desc">
-          9 barang mendekati dan 3 barang sudah kadaluwarsa.
+          {quickCounts.mendekati} barang mendekati dan {quickCounts.kadaluwarsa} barang sudah kadaluwarsa.
         </p>
         <NavLink to="/kadaluwarsa" className="st-sidebar-alert-link">
           <span>Periksa sekarang</span>

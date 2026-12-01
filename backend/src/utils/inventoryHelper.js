@@ -58,9 +58,9 @@ export function evaluateBatchExpiry(expiryDateValue, nearExpiryDays = 30) {
   const exp = toStartOfDay(expiryDateValue);
   const diffDays = Math.round((exp - today) / (1000 * 60 * 60 * 24));
 
-  let status = 'Aman';
-  let remainingText = `${diffDays} hari lagi`;
-  let progressPercent = 85;
+  let status;
+  let remainingText;
+  let progressPercent;
 
   if (diffDays < 0) {
     status = 'Kadaluwarsa';

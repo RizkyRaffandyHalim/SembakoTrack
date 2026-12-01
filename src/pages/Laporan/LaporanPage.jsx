@@ -1,12 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BarChart2, Upload, Award, Wallet } from 'lucide-react';
 import Topbar from '../../components/Topbar/Topbar';
-import {
-  dashboardSummary,
-  dashboardNeedsAttention,
-  laporanPeriodData,
-} from '../../data/dummyInventory';
+import { reportsApi } from '../../api/inventoryApi';
 import './LaporanPage.css';
 
 const periodTabs = ['Minggu ini', 'Bulan ini', '3 bulan'];
@@ -14,24 +10,37 @@ const periodTabs = ['Minggu ini', 'Bulan ini', '3 bulan'];
 const DONUT_RADIUS = 50;
 const DONUT_CIRCUMFERENCE = 2 * Math.PI * DONUT_RADIUS;
 
+const emptyReport = {
+  topSubtitle: '7 hari terakhir',
+  soldCount: 0,
+  topProduct: '-',
+  profitRateLabel: '18%',
+  modalShare: 70,
+  familyShare: 30,
+  topItems: [],
+};
+
 export default function LaporanPage() {
   const navigate = useNavigate();
 
   const [selectedPeriod, setSelectedPeriod] = useState('Minggu ini');
   const [topbarSearch, setTopbarSearch] = useState('');
+  const [activeReport, setActiveReport] = useState(emptyReport);
 
-  const notifications = useMemo(
-    () =>
-      dashboardNeedsAttention.slice(0, 3).map((entry) => ({
-        id: entry.id,
-        title: entry.name,
-        detail: `${entry.remaining} · ${entry.status}`,
-      })),
-    []
-  );
-
-  const activeReport =
-    laporanPeriodData[selectedPeriod] || laporanPeriodData['Minggu ini'];
+  useEffect(() => {
+    let active = true;
+    reportsApi
+      .getSummary(selectedPeriod)
+      .then((data) => {
+        if (active && data) setActiveReport(data);
+      })
+      .catch(() => {
+        if (active) setActiveReport(emptyReport);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedPeriod]);
 
   const modalDashLength = (activeReport.modalShare / 100) * DONUT_CIRCUMFERENCE;
   const familyDashLength =
@@ -50,8 +59,6 @@ export default function LaporanPage() {
             navigate('/data-barang');
           }
         }}
-        dateLabel={dashboardSummary.topbarDateLabel}
-        notifications={notifications}
       />
 
       <div className="st-lp-phase-banner" role="note">

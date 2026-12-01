@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -9,54 +9,15 @@ import {
   CheckCircle2,
   ChevronRight,
 } from 'lucide-react';
-import {
-  dashboardNeedsAttention,
-  dataBarangItems,
-} from '../../data/dummyInventory';
+import { notificationsApi, productsApi } from '../../api/inventoryApi';
 import './Topbar.css';
-
-const defaultNotifications = [
-  {
-    id: 'notif-1',
-    type: 'expired',
-    title: 'Susu Kental Manis sudah kadaluwarsa',
-    detail: 'Lewat 4 hari · 12 kaleng masih di rak',
-    time: '5 mnt',
-    unread: true,
-  },
-  {
-    id: 'notif-2',
-    type: 'expired',
-    title: 'Sosis Siap Makan sudah kadaluwarsa',
-    detail: 'Lewat 2 hari · 5 bungkus',
-    time: '1 jam',
-    unread: true,
-  },
-  {
-    id: 'notif-3',
-    type: 'warning',
-    title: 'Kecap Manis 520 ml mendekati kadaluwarsa',
-    detail: '7 hari lagi · 18 botol',
-    time: '3 jam',
-    unread: true,
-  },
-  {
-    id: 'notif-4',
-    type: 'success',
-    title: 'Barang masuk berhasil dicatat',
-    detail: 'Mi Instan Goreng +80 bungkus',
-    time: 'Kemarin',
-    unread: true,
-  },
-];
 
 export default function Topbar({
   title,
   subtitle,
   searchValue = '',
   onSearchChange,
-  notifications = [],
-  badgeCount,
+  notifications = null,
 }) {
   const navigate = useNavigate();
   const searchInputRef = useRef(null);
@@ -65,6 +26,10 @@ export default function Topbar({
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [internalSearch, setInternalSearch] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchResults, setSearchResults] = useState([]);
+  const [notifItems, setNotifItems] = useState(() =>
+    Array.isArray(notifications) ? notifications : []
+  );
 
   const [currentDate, setCurrentDate] = useState(() => new Date());
 
@@ -86,72 +51,47 @@ export default function Topbar({
   const activeSearchValue =
     onSearchChange !== undefined ? searchValue : internalSearch;
 
-  const searchResults = useMemo(() => {
-    const keyword = activeSearchValue.trim().toLowerCase();
-    if (!keyword) return [];
+  useEffect(() => {
+    const keyword = activeSearchValue.trim();
+    if (!keyword) return undefined;
 
-    const sourceItems = Array.isArray(dataBarangItems)
-      ? dataBarangItems
-      : dashboardNeedsAttention;
+    let active = true;
+    const timer = setTimeout(() => {
+      productsApi
+        .search(keyword, 6)
+        .then((items) => {
+          if (active) setSearchResults(Array.isArray(items) ? items : []);
+        })
+        .catch(() => {
+          if (active) setSearchResults([]);
+        });
+    }, 200);
 
-    return sourceItems
-      .filter(
-        (item) =>
-          String(item.name || '').toLowerCase().includes(keyword) ||
-          String(item.category || '').toLowerCase().includes(keyword) ||
-          String(item.id || '').toLowerCase().includes(keyword)
-      )
-      .slice(0, 6);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [activeSearchValue]);
 
-  const initialItems =
-    Array.isArray(notifications) && notifications.length > 0
-      ? notifications.map((item, idx) => ({
-          id: item.id || `notif-${idx}`,
-          type:
-            item.type ||
-            (String(item.detail || '').toLowerCase().includes('kadaluwarsa')
-              ? 'expired'
-              : String(item.detail || '').toLowerCase().includes('hari lagi')
-                ? 'warning'
-                : 'success'),
-          title: item.title,
-          detail: item.detail,
-          time: item.time || (idx === 0 ? '5 mnt' : idx === 1 ? '1 jam' : '3 jam'),
-          unread: item.unread !== undefined ? item.unread : true,
-        }))
-      : defaultNotifications;
-
-  const [notifItems, setNotifItems] = useState(initialItems);
-
   useEffect(() => {
-    if (Array.isArray(notifications) && notifications.length > 0) {
-      setNotifItems((prev) =>
-        notifications.map((item, idx) => {
-          const existingItem = prev.find(
-            (entry) => entry.id === (item.id || `notif-${idx}`)
-          );
-
-          return {
-            id: item.id || `notif-${idx}`,
-            type:
-              item.type ||
-              (String(item.detail || '').toLowerCase().includes('Kadaluwarsa')
-                ? 'expired'
-                : String(item.detail || '').toLowerCase().includes('hari lagi')
-                  ? 'warning'
-                  : 'success'),
-            title: item.title,
-            detail: item.detail,
-            time: item.time || (idx === 0 ? '5 mnt' : idx === 1 ? '1 jam' : '3 jam'),
-            unread:
-              existingItem?.unread ??
-              (item.unread !== undefined ? item.unread : true),
-          };
-        })
-      );
-    }
+    if (Array.isArray(notifications)) return undefined;
+    let active = true;
+    notificationsApi
+      .list()
+      .then((data) => {
+        if (active && Array.isArray(data?.items)) {
+          setNotifItems(data.items);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [notifications]);
+
+  const effectiveNotifItems = Array.isArray(notifications)
+    ? notifications
+    : notifItems;
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -224,10 +164,11 @@ export default function Topbar({
     navigate(`/data-barang?search=${encodeURIComponent(item?.name || '')}`);
   };
 
-  const unreadCount = notifItems.filter((n) => n.unread).length;
+  const unreadCount = effectiveNotifItems.filter((n) => n.unread !== false).length;
   const displayBadge = unreadCount;
 
   const handleMarkAllRead = () => {
+    notificationsApi.markAllRead().catch(() => {});
     setNotifItems((prev) =>
       prev.map((entry) => ({ ...entry, unread: false }))
     );
@@ -385,7 +326,7 @@ export default function Topbar({
               </div>
 
               <ul className="st-topbar-notif-list">
-                {notifItems.map((item) => (
+                {effectiveNotifItems.map((item) => (
                   <li
                     key={item.id}
                     className={`st-topbar-notif-item ${item.unread ? 'is-unread' : ''}`}

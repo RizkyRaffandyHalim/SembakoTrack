@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Store,
@@ -15,11 +15,8 @@ import {
 import Topbar from '../../components/Topbar/Topbar';
 import Button from '../../components/Button/Button';
 import OverlayModal from '../../components/OverlayModal/OverlayModal';
-import {
-  dashboardSummary,
-  dashboardNeedsAttention,
-  defaultStoreSettings,
-} from '../../data/dummyInventory';
+import { settingsApi } from '../../api/inventoryApi';
+import { useAuth } from '../../context/authContextStore';
 import './PengaturanPage.css';
 
 const navSections = [
@@ -39,14 +36,25 @@ const aboutHighlights = [
   'Riwayat transaksi tersimpan rapi untuk memudahkan pengecekan stok rak harian.',
 ];
 
+const initialSettingsFallback = {
+  storeName: 'Toko Bapak Affan',
+  ownerName: 'Bapak Affan',
+  address: '',
+  nearExpiryDays: 30,
+  showDashboardWarning: true,
+  markNoExpiryItems: true,
+  pickNearestBatchFirst: true,
+  notifyInApp: true,
+  username: 'affan.sembako',
+};
+
 export default function PengaturanPage() {
   const navigate = useNavigate();
+  const { logout, refreshSession } = useAuth();
   const logoInputRef = useRef(null);
 
-  const [savedSettings, setSavedSettings] = useState(() => ({
-    ...defaultStoreSettings,
-  }));
-  const [form, setForm] = useState(() => ({ ...defaultStoreSettings }));
+  const [savedSettings, setSavedSettings] = useState(initialSettingsFallback);
+  const [form, setForm] = useState(initialSettingsFallback);
   const [logoPreview, setLogoPreview] = useState('');
   const [activeNav, setActiveNav] = useState('profil-toko');
   const [topbarSearch, setTopbarSearch] = useState('');
@@ -62,15 +70,20 @@ export default function PengaturanPage() {
   });
   const [passwordError, setPasswordError] = useState('');
 
-  const notifications = useMemo(
-    () =>
-      dashboardNeedsAttention.slice(0, 3).map((entry) => ({
-        id: entry.id,
-        title: entry.name,
-        detail: `${entry.remaining} · ${entry.status}`,
-      })),
-    []
-  );
+  useEffect(() => {
+    let active = true;
+    settingsApi
+      .get()
+      .then((data) => {
+        if (!active || !data) return;
+        setSavedSettings(data);
+        setForm(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleNavSelect = (sectionId) => {
     setActiveNav(sectionId);
@@ -106,16 +119,23 @@ export default function PengaturanPage() {
     setStatusMessage('Perubahan dibatalkan.');
   };
 
-  const handleSaveSettings = (e) => {
+  const handleSaveSettings = async (e) => {
     e.preventDefault();
     const cleanedDays = Math.max(1, Number(form.nearExpiryDays) || 30);
-    const nextSaved = { ...form, nearExpiryDays: cleanedDays };
-    setForm(nextSaved);
-    setSavedSettings(nextSaved);
-    setStatusMessage('Pengaturan toko berhasil disimpan.');
+    const payload = { ...form, nearExpiryDays: cleanedDays };
+
+    try {
+      const updated = await settingsApi.update(payload);
+      setForm(updated);
+      setSavedSettings(updated);
+      await refreshSession();
+      setStatusMessage('Pengaturan toko berhasil disimpan.');
+    } catch (error) {
+      setStatusMessage(error.message || 'Gagal menyimpan pengaturan.');
+    }
   };
 
-  const handlePasswordSubmit = (e) => {
+  const handlePasswordSubmit = async (e) => {
     e.preventDefault();
     if (!passwordForm.currentPassword || !passwordForm.newPassword) {
       setPasswordError('Lengkapi kata sandi lama dan baru terlebih dahulu.');
@@ -125,19 +145,29 @@ export default function PengaturanPage() {
       setPasswordError('Konfirmasi kata sandi baru tidak cocok.');
       return;
     }
-    setPasswordError('');
-    setPasswordForm({
-      currentPassword: '',
-      newPassword: '',
-      confirmPassword: '',
-    });
-    setIsPasswordModalOpen(false);
-    setStatusMessage('Kata sandi akun berhasil diperbarui.');
+
+    try {
+      await settingsApi.updatePassword({
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+      });
+      setPasswordError('');
+      setPasswordForm({
+        currentPassword: '',
+        newPassword: '',
+        confirmPassword: '',
+      });
+      setIsPasswordModalOpen(false);
+      setStatusMessage('Kata sandi akun berhasil diperbarui.');
+    } catch (error) {
+      setPasswordError(error.message || 'Gagal memperbarui kata sandi.');
+    }
   };
 
-  const handleConfirmLogout = () => {
+  const handleConfirmLogout = async () => {
+    await logout();
     setIsLogoutModalOpen(false);
-    navigate('/login');
+    navigate('/login', { replace: true });
   };
 
   return (
@@ -153,8 +183,6 @@ export default function PengaturanPage() {
             navigate('/data-barang');
           }
         }}
-        dateLabel={dashboardSummary.topbarDateLabel}
-        notifications={notifications}
       />
 
       <div className="st-pg-layout">

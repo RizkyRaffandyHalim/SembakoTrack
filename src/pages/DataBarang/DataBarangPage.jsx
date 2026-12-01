@@ -1,5 +1,5 @@
-import { Fragment, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search,
   Tag,
@@ -18,14 +18,7 @@ import Topbar from '../../components/Topbar/Topbar';
 import Button from '../../components/Button/Button';
 import StatusBadge from '../../components/StatusBadge/StatusBadge';
 import OverlayModal from '../../components/OverlayModal/OverlayModal';
-import {
-  dashboardSummary,
-  dashboardNeedsAttention,
-  dataBarangChips,
-  dataBarangCategories,
-  dataBarangStatuses,
-  dataBarangItems,
-} from '../../data/dummyInventory';
+import { productsApi } from '../../api/inventoryApi';
 import './DataBarangPage.css';
 
 const PAGE_SIZE = 10;
@@ -41,19 +34,20 @@ const satuanOptions = [
   'pcs',
 ];
 
-const monthNamesId = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'Mei',
-  'Jun',
-  'Jul',
-  'Agu',
-  'Sep',
-  'Okt',
-  'Nov',
-  'Des',
+const defaultCategories = [
+  'Beras & Tepung',
+  'Makanan Instan',
+  'Minyak & Gula',
+  'Minuman',
+  'Bumbu Dapur',
+  'Susu & Roti',
+];
+
+const dataBarangStatuses = [
+  'Aman',
+  'Mendekati',
+  'Kadaluwarsa',
+  'Tanpa Tanggal',
 ];
 
 const emptyFormState = {
@@ -65,58 +59,54 @@ const emptyFormState = {
   expiryDate: '',
 };
 
-function parseExpiryInput(rawExpiry) {
-  const trimmed = (rawExpiry || '').trim();
-  if (!trimmed) {
-    return { formattedDate: 'Tidak tertera', status: 'Tanpa Tanggal' };
-  }
-
-  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
-  if (isoMatch) {
-    const year = Number(isoMatch[1]);
-    const monthIndex = Number(isoMatch[2]) - 1;
-    const day = Number(isoMatch[3]);
-    const parsedDate = new Date(year, monthIndex, day);
-
-    if (!Number.isNaN(parsedDate.getTime())) {
-      const today = new Date();
-      const startToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-      const diffDays = Math.round((parsedDate - startToday) / (1000 * 60 * 60 * 24));
-
-      let derivedStatus = 'Aman';
-      if (diffDays < 0) {
-        derivedStatus = 'Kadaluwarsa';
-      } else if (diffDays <= 14) {
-        derivedStatus = 'Mendekati';
-      }
-
-      const monthLabel = monthNamesId[monthIndex] || isoMatch[2];
-      return {
-        formattedDate: `${day} ${monthLabel} ${year}`,
-        status: derivedStatus,
-      };
-    }
-  }
-
-  return {
-    formattedDate: trimmed,
-    status: 'Aman',
-  };
-}
-
 export default function DataBarangPage() {
   const navigate = useNavigate();
-  const [items, setItems] = useState(dataBarangItems);
-  const [topbarSearch, setTopbarSearch] = useState('');
+  const [searchParams] = useSearchParams();
+  const initialSearch = searchParams.get('search') || '';
+
+  const [items, setItems] = useState([]);
+  const [categoriesCount, setCategoriesCount] = useState([
+    { id: 'Semua', label: 'Semua', count: 0 },
+  ]);
+  const [dataBarangCategories, setDataBarangCategories] = useState(defaultCategories);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [, setIsSubmitting] = useState(false);
+
+  const [topbarSearch, setTopbarSearch] = useState(initialSearch);
   const [keyword, setKeyword] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Semua');
   const [selectedStatus, setSelectedStatus] = useState('Semua Status');
   const [currentPage, setCurrentPage] = useState(1);
 
-  const [modalMode, setModalMode] = useState(null); // 'add' | 'edit' | 'delete' | null
+  const [modalMode, setModalMode] = useState(null);
   const [activeItem, setActiveItem] = useState(null);
   const [formState, setFormState] = useState(emptyFormState);
 
+  const loadProducts = useCallback(async () => {
+    setIsLoading(true);
+    setErrorMessage('');
+    try {
+      const data = await productsApi.list();
+      setItems(data?.items || []);
+      if (Array.isArray(data?.categoriesCount)) {
+        setCategoriesCount(data.categoriesCount);
+      }
+      if (Array.isArray(data?.categories) && data.categories.length > 0) {
+        setDataBarangCategories(data.categories);
+      }
+    } catch (error) {
+      setErrorMessage(error.message || 'Gagal memuat data barang.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadProducts();
+  }, [loadProducts]);
+
+  const dataBarangChips = categoriesCount;
   const combinedQuery = `${topbarSearch} ${keyword}`.trim().toLowerCase();
 
   const filteredItems = useMemo(() => {
@@ -146,16 +136,6 @@ export default function DataBarangPage() {
     const startIndex = (safePage - 1) * PAGE_SIZE;
     return filteredItems.slice(startIndex, startIndex + PAGE_SIZE);
   }, [filteredItems, safePage]);
-
-  const notifications = useMemo(
-    () =>
-      dashboardNeedsAttention.slice(0, 3).map((entry) => ({
-        id: entry.id,
-        title: entry.name,
-        detail: `${entry.remaining} · ${entry.status}`,
-      })),
-    []
-  );
 
   const handleChipSelect = (chipId) => {
     setSelectedCategory(chipId);
@@ -202,55 +182,58 @@ export default function DataBarangPage() {
     setActiveItem(null);
   };
 
-  const handleSaveForm = (event) => {
+  const handleSaveForm = async (event) => {
     event.preventDefault();
     const trimmedName = formState.name.trim();
     if (!trimmedName) return;
 
-    const generatedCode = `BRG-${String(items.length + 1).padStart(3, '0')}`;
-    const resolvedCode = formState.code.trim() || generatedCode;
-    const resolvedCategory = formState.category || 'Beras & Tepung';
+    const resolvedCategory = formState.category || dataBarangCategories[0] || 'Beras & Tepung';
     const normalizedStock = Math.max(0, Number(formState.stock) || 0);
     const resolvedUnit = formState.unit || 'bungkus';
-    const expiryInfo = parseExpiryInput(formState.expiryDate);
 
-    if (modalMode === 'add') {
-      const newEntry = {
-        id: resolvedCode,
-        name: trimmedName,
-        code: resolvedCode,
-        category: resolvedCategory,
-        stock: normalizedStock,
-        unit: resolvedUnit,
-        expiryDate: expiryInfo.formattedDate,
-        status: expiryInfo.status,
-      };
-      setItems((prev) => [newEntry, ...prev]);
-      setCurrentPage(1);
-    } else if (modalMode === 'edit' && activeItem) {
-      setItems((prev) =>
-        prev.map((entry) =>
-          entry.id === activeItem.id
-            ? {
-                ...entry,
-                name: trimmedName,
-                code: resolvedCode,
-                category: resolvedCategory,
-                stock: normalizedStock,
-                unit: resolvedUnit,
-              }
-            : entry
-        )
-      );
+    setIsSubmitting(true);
+    setErrorMessage('');
+    try {
+      if (modalMode === 'add') {
+        await productsApi.create({
+          name: trimmedName,
+          code: formState.code.trim() || undefined,
+          category: resolvedCategory,
+          unit: resolvedUnit,
+          initialStock: normalizedStock,
+          expiryDate: formState.expiryDate.trim() || null,
+        });
+        setCurrentPage(1);
+      } else if (modalMode === 'edit' && activeItem) {
+        await productsApi.update(activeItem.id, {
+          name: trimmedName,
+          code: formState.code.trim() || activeItem.code,
+          category: resolvedCategory,
+          unit: resolvedUnit,
+        });
+      }
+      await loadProducts();
+      closeModal();
+    } catch (error) {
+      setErrorMessage(error.message || 'Gagal menyimpan data barang.');
+    } finally {
+      setIsSubmitting(false);
     }
-
-    closeModal();
   };
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!activeItem) return;
-    setItems((prev) => prev.filter((entry) => entry.id !== activeItem.id));
-    closeModal();
+    setIsSubmitting(true);
+    setErrorMessage('');
+    try {
+      await productsApi.remove(activeItem.id);
+      await loadProducts();
+      closeModal();
+    } catch (error) {
+      setErrorMessage(error.message || 'Gagal menghapus barang.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const startRange =
@@ -283,9 +266,36 @@ export default function DataBarangPage() {
           setTopbarSearch(event.target.value);
           setCurrentPage(1);
         }}
-        dateLabel={dashboardSummary.topbarDateLabel}
-        notifications={notifications}
       />
+
+      {errorMessage && (
+        <div
+          style={{
+            marginBottom: '12px',
+            padding: '10px 14px',
+            borderRadius: '10px',
+            backgroundColor: '#fef2f2',
+            border: '1px solid #fecaca',
+            color: '#991b1b',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            fontSize: '13px',
+          }}
+          role="alert"
+        >
+          <span>{errorMessage}</span>
+          <Button type="button" onClick={loadProducts}>
+            Coba lagi
+          </Button>
+        </div>
+      )}
+
+      {isLoading && items.length === 0 && (
+        <p style={{ margin: '0 0 12px', fontSize: '13px', color: 'var(--color-text-secondary)' }}>
+          Memuat daftar barang...
+        </p>
+      )}
 
       <div className="st-db-toolbar">
         <div className="st-db-search-box">

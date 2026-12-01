@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -14,13 +14,7 @@ import Topbar from '../../components/Topbar/Topbar';
 import Button from '../../components/Button/Button';
 import StatusBadge from '../../components/StatusBadge/StatusBadge';
 import OverlayModal from '../../components/OverlayModal/OverlayModal';
-import {
-  dashboardSummary,
-  dashboardNeedsAttention,
-  kadaluwarsaSummaryCards,
-  kadaluwarsaFilterChips,
-  kadaluwarsaBatchRows,
-} from '../../data/dummyInventory';
+import { expiryApi } from '../../api/inventoryApi';
 import './KadaluwarsaPage.css';
 
 const PAGE_SIZE = 10;
@@ -35,23 +29,43 @@ function renderSummaryIcon(tone) {
 export default function KadaluwarsaPage() {
   const navigate = useNavigate();
 
-  const [rows, setRows] = useState(() =>
-    kadaluwarsaBatchRows.map((entry) => ({ ...entry }))
-  );
+  const [rows, setRows] = useState([]);
+  const [summaryCards, setSummaryCards] = useState([]);
+  const [filterChips, setFilterChips] = useState([
+    { id: 'Semua', label: 'Semua', count: 0 },
+  ]);
   const [activeFilter, setActiveFilter] = useState('Semua');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [batchToPull, setBatchToPull] = useState(null);
+  const [errorMessage, setErrorMessage] = useState('');
 
-  const notifications = useMemo(
-    () =>
-      dashboardNeedsAttention.slice(0, 3).map((entry) => ({
-        id: entry.id,
-        title: entry.name,
-        detail: `${entry.remaining} · ${entry.status}`,
-      })),
-    []
-  );
+  const loadExpiry = useCallback(async () => {
+    setErrorMessage('');
+    try {
+      const data = await expiryApi.getBatches();
+      setRows(Array.isArray(data?.rows) ? data.rows : []);
+      setSummaryCards(
+        (data?.summaryCards || []).map((card) => ({
+          ...card,
+          count: card.value ?? card.count ?? 0,
+          points: '2,18 16,12 28,15 42,6 54,9 62,3',
+        }))
+      );
+      if (Array.isArray(data?.filterChips)) {
+        setFilterChips(data.filterChips);
+      }
+    } catch (error) {
+      setErrorMessage(error.message || 'Gagal memuat data kadaluwarsa.');
+    }
+  }, []);
+
+  useEffect(() => {
+    loadExpiry();
+  }, [loadExpiry]);
+
+  const kadaluwarsaSummaryCards = summaryCards;
+  const kadaluwarsaFilterChips = filterChips;
 
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -122,14 +136,16 @@ export default function KadaluwarsaPage() {
     ];
   }, [safeCurrentPage, totalPages]);
 
-  const handleConfirmPullBatch = () => {
+  const handleConfirmPullBatch = async () => {
     if (!batchToPull) return;
-
-    setRows((prev) =>
-      prev.filter((item) => item.id !== batchToPull.id)
-    );
-
-    setBatchToPull(null);
+    setErrorMessage('');
+    try {
+      await expiryApi.pullBatch(batchToPull.id);
+      setBatchToPull(null);
+      await loadExpiry();
+    } catch (error) {
+      setErrorMessage(error.message || 'Gagal menarik batch kadaluwarsa.');
+    }
   };
 
   return (
@@ -142,9 +158,24 @@ export default function KadaluwarsaPage() {
           setSearchQuery(e.target.value);
           setCurrentPage(1);
         }}
-        dateLabel={dashboardSummary.topbarDateLabel}
-        notifications={notifications}
       />
+
+      {errorMessage && (
+        <div
+          style={{
+            marginBottom: '12px',
+            padding: '10px 14px',
+            borderRadius: '10px',
+            backgroundColor: '#fef2f2',
+            border: '1px solid #fecaca',
+            color: '#991b1b',
+            fontSize: '13px',
+          }}
+          role="alert"
+        >
+          {errorMessage}
+        </div>
+      )}
 
       <div className="st-kd-summary-grid">
         {kadaluwarsaSummaryCards.map((card) => (

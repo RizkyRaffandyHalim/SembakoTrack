@@ -15,6 +15,18 @@ export async function seedAuth(client) {
         updated_at = NOW();
     `,
     ['affan.sembako', passwordHash, 'Bapak Affan', 'Pemilik Toko', 'BA']
+  );
+
+  await client.query(
+    `
+      INSERT INTO users (username, password_hash, owner_name, role_label, initials)
+      VALUES ($1, $2, $3, $4, $5)
+      ON CONFLICT (username) DO UPDATE SET
+        owner_name = EXCLUDED.owner_name,
+        role_label = EXCLUDED.role_label,
+        initials = EXCLUDED.initials,
+        updated_at = NOW();
+    `,
     ['ibrahim.faris', passwordHash, 'Bapak Affan', 'Pemilik Toko', 'BA']
   );
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -15,13 +15,7 @@ import Topbar from '../../components/Topbar/Topbar';
 import Button from '../../components/Button/Button';
 import StatusBadge from '../../components/StatusBadge/StatusBadge';
 import OverlayModal from '../../components/OverlayModal/OverlayModal';
-import {
-  dashboardSummary,
-  dashboardNeedsAttention,
-  dataBarangItems,
-  dataBarangDetails,
-  dataBarangCategories,
-} from '../../data/dummyInventory';
+import { productsApi, stockApi } from '../../api/inventoryApi';
 import './DetailBarangPage.css';
 
 const satuanOptions = [
@@ -35,102 +29,82 @@ const satuanOptions = [
   'pcs',
 ];
 
-function buildInitialDetail(item) {
-  const preset = dataBarangDetails[item.id] || dataBarangDetails[item.code];
-  if (preset) {
-    return {
-      lastInDate: preset.lastInDate,
-      warningNote: preset.warningNote,
-      batches: preset.batches.map((b) => ({ ...b })),
-      history: preset.history.map((h) => ({ ...h })),
-    };
-  }
-
-  return {
-    lastInDate: '20 Nov 2026',
-    warningNote:
-      item.status === 'Mendekati'
-        ? `${item.name} mendekati tanggal kadaluwarsa. Jual lebih dulu.`
-        : '',
-    batches: [
-      {
-        id: `BATCH-${item.code}-1`,
-        label: 'Batch #1',
-        entryDate: '20 Nov 2026',
-        quantity: item.stock,
-        unit: item.unit,
-        expiryDate: item.expiryDate,
-        isExpiryHighlight: item.status === 'Mendekati',
-        status: item.status,
-      },
-    ],
-    history: [
-      {
-        id: `HIS-${item.code}-1`,
-        direction: 'in',
-        deltaText: `+${item.stock} ${item.unit}`,
-        timestamp: '20 Nov 2026 · 09.00',
-        note:
-          item.expiryDate && item.expiryDate !== 'Tidak tertera'
-            ? `Exp. ${item.expiryDate}`
-            : 'Stok awal',
-      },
-    ],
-  };
-}
+const dataBarangCategories = [
+  'Beras & Tepung',
+  'Makanan Instan',
+  'Minyak & Gula',
+  'Minuman',
+  'Bumbu Dapur',
+  'Susu & Roti',
+];
 
 export default function DetailBarangPage() {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const matchedItem = useMemo(() => {
-    return (
-      dataBarangItems.find((entry) => entry.id === id || entry.code === id) ||
-      dataBarangItems[0]
-    );
-  }, [id]);
-
-  const [itemData, setItemData] = useState(matchedItem);
-  const [detailState, setDetailState] = useState(() =>
-    buildInitialDetail(matchedItem)
-  );
+  const [itemData, setItemData] = useState({
+    id: id || '',
+    code: id || '',
+    name: 'Memuat...',
+    category: '-',
+    stock: 0,
+    unit: 'pcs',
+    expiryDate: '-',
+    status: 'Aman',
+  });
+  const [detailState, setDetailState] = useState({
+    lastInDate: '-',
+    warningNote: '',
+    batches: [],
+    history: [],
+  });
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState('');
   const [topbarSearch, setTopbarSearch] = useState('');
 
-  const [modalType, setModalType] = useState(null); // 'edit' | 'delete' | 'stock-in' | 'stock-out' | null
+  const [modalType, setModalType] = useState(null);
   const [editForm, setEditForm] = useState({
-    name: matchedItem.name,
-    code: matchedItem.code,
-    category: matchedItem.category,
-    unit: matchedItem.unit,
-    stock: String(matchedItem.stock),
+    name: '',
+    code: '',
+    category: '',
+    unit: '',
+    stock: '0',
   });
   const [stockQty, setStockQty] = useState('');
   const [stockExpiry, setStockExpiry] = useState('');
 
-  useEffect(() => {
-    const found =
-      dataBarangItems.find((entry) => entry.id === id || entry.code === id) ||
-      dataBarangItems[0];
-    setItemData(found);
-    setDetailState(buildInitialDetail(found));
-    setEditForm({
-      name: found.name,
-      code: found.code,
-      category: found.category,
-      unit: found.unit,
-      stock: String(found.stock),
-    });
+  const loadDetail = useCallback(async () => {
+    if (!id) return;
+    setIsLoading(true);
+    setErrorMessage('');
+    try {
+      const data = await productsApi.getDetail(id);
+      if (data?.product) {
+        setItemData(data.product);
+        setEditForm({
+          name: data.product.name,
+          code: data.product.code,
+          category: data.product.category,
+          unit: data.product.unit,
+          stock: String(data.product.stock),
+        });
+      }
+      setDetailState({
+        lastInDate: data?.lastInDate || '-',
+        warningNote: data?.warningNote || '',
+        batches: data?.batches || [],
+        history: data?.history || [],
+      });
+    } catch (error) {
+      setErrorMessage(error.message || 'Gagal memuat detail barang.');
+    } finally {
+      setIsLoading(false);
+    }
   }, [id]);
 
-  const notifications = useMemo(
-    () =>
-      dashboardNeedsAttention.slice(0, 3).map((entry) => ({
-        id: entry.id,
-        title: entry.name,
-        detail: `${entry.remaining} · ${entry.status}`,
-      })),
-    []
-  );
+  useEffect(() => {
+    loadDetail();
+  }, [loadDetail]);
 
   const openEditModal = () => {
     setEditForm({
@@ -153,95 +127,63 @@ export default function DetailBarangPage() {
     setModalType(null);
   };
 
-  const handleSaveEdit = (event) => {
+  const handleSaveEdit = async (event) => {
     event.preventDefault();
     const trimmedName = editForm.name.trim();
     if (!trimmedName) return;
 
-    const updatedStock = Math.max(0, Number(editForm.stock) || 0);
-    const updatedUnit = editForm.unit || itemData.unit;
-
-    setItemData((prev) => ({
-      ...prev,
-      name: trimmedName,
-      code: editForm.code.trim() || prev.code,
-      category: editForm.category || prev.category,
-      unit: updatedUnit,
-      stock: updatedStock,
-    }));
-
-    setDetailState((prev) => ({
-      ...prev,
-      batches: prev.batches.map((b) => ({ ...b, unit: updatedUnit })),
-    }));
-
-    closeModal();
+    setErrorMessage('');
+    try {
+      await productsApi.update(itemData.id, {
+        name: trimmedName,
+        code: editForm.code.trim() || itemData.code,
+        category: editForm.category || itemData.category,
+        unit: editForm.unit || itemData.unit,
+      });
+      await loadDetail();
+      closeModal();
+    } catch (error) {
+      setErrorMessage(error.message || 'Gagal memperbarui barang.');
+    }
   };
 
-  const handleConfirmDelete = () => {
-    closeModal();
-    navigate('/data-barang');
+  const handleConfirmDelete = async () => {
+    setErrorMessage('');
+    try {
+      await productsApi.remove(itemData.id);
+      closeModal();
+      navigate('/data-barang');
+    } catch (error) {
+      setErrorMessage(error.message || 'Gagal menghapus barang.');
+    }
   };
 
-  const handleSaveStockMovement = (event) => {
+  const handleSaveStockMovement = async (event) => {
     event.preventDefault();
     const qty = Math.max(1, Number(stockQty) || 0);
     if (qty <= 0) return;
 
-    const isStockIn = modalType === 'stock-in';
-    const nextStock = isStockIn
-      ? itemData.stock + qty
-      : Math.max(0, itemData.stock - qty);
-
-    setItemData((prev) => ({
-      ...prev,
-      stock: nextStock,
-      expiryDate:
-        isStockIn && stockExpiry.trim() ? stockExpiry.trim() : prev.expiryDate,
-    }));
-
-    setDetailState((prev) => {
-      const nextBatches = isStockIn
-        ? [
-            ...prev.batches,
-            {
-              id: `BATCH-${Date.now()}`,
-              label: `Batch #${prev.batches.length + 1}`,
-              entryDate: '23 Nov 2026',
-              quantity: qty,
-              unit: itemData.unit,
-              expiryDate: stockExpiry.trim() || itemData.expiryDate,
-              isExpiryHighlight: false,
-              status: 'Aman',
-            },
-          ]
-        : prev.batches.map((batch, idx) =>
-            idx === 0
-              ? { ...batch, quantity: Math.max(0, batch.quantity - qty) }
-              : batch
-          );
-
-      const newHistoryEntry = {
-        id: `HIS-${Date.now()}`,
-        direction: isStockIn ? 'in' : 'out',
-        deltaText: `${isStockIn ? '+' : '-'}${qty} ${itemData.unit}`,
-        timestamp: '23 Nov 2026 · 12.20',
-        note: isStockIn
-          ? stockExpiry.trim()
-            ? `Exp. ${stockExpiry.trim()}`
-            : 'Barang masuk'
-          : 'Terjual',
-      };
-
-      return {
-        ...prev,
-        lastInDate: isStockIn ? '23 Nov 2026' : prev.lastInDate,
-        batches: nextBatches,
-        history: [newHistoryEntry, ...prev.history],
-      };
-    });
-
-    closeModal();
+    setErrorMessage('');
+    try {
+      if (modalType === 'stock-in') {
+        await stockApi.recordIn({
+          productId: itemData.id,
+          quantity: qty,
+          expiryDate: stockExpiry.trim() || null,
+          hasNoExpiry: !stockExpiry.trim(),
+        });
+      } else {
+        await stockApi.recordOut({
+          productId: itemData.id,
+          quantity: qty,
+          reason: 'Terjual',
+        });
+      }
+      await loadDetail();
+      closeModal();
+    } catch (error) {
+      setErrorMessage(error.message || 'Gagal mencatat mutasi stok.');
+    }
   };
 
   const activeBatchCount = detailState.batches.length;
@@ -259,9 +201,36 @@ export default function DetailBarangPage() {
             navigate('/data-barang');
           }
         }}
-        dateLabel={dashboardSummary.topbarDateLabel}
-        notifications={notifications}
       />
+
+      {errorMessage && (
+        <div
+          style={{
+            marginBottom: '12px',
+            padding: '10px 14px',
+            borderRadius: '10px',
+            backgroundColor: '#fef2f2',
+            border: '1px solid #fecaca',
+            color: '#991b1b',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            fontSize: '13px',
+          }}
+          role="alert"
+        >
+          <span>{errorMessage}</span>
+          <Button type="button" onClick={loadDetail}>
+            Coba lagi
+          </Button>
+        </div>
+      )}
+
+      {isLoading && (
+        <p style={{ margin: '0 0 12px', fontSize: '13px', color: 'var(--color-text-secondary)' }}>
+          Memuat detail barang...
+        </p>
+      )}
 
       <div className="st-dt-breadcrumb">
         <button
