@@ -1,4 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
+import { ProtectedRoute, PublicOnlyRoute } from './components/ProtectedRoute/ProtectedRoute';
 import MainLayout from './layouts/MainLayout';
 import LoginPage from './pages/Login/LoginPage';
 import DashboardPage from './pages/Dashboard/DashboardPage';
@@ -11,50 +13,34 @@ import RiwayatStokPage from './pages/RiwayatStok/RiwayatStokPage';
 import LaporanPage from './pages/Laporan/LaporanPage';
 import PengaturanPage from './pages/Pengaturan/PengaturanPage';
 
-function PlaceholderPage({ title }) {
-  return (
-    <div
-      style={{
-        backgroundColor: '#ffffff',
-        border: '1px solid var(--color-border-default)',
-        borderRadius: '14px',
-        padding: '24px',
-      }}
-    >
-      <h2 style={{ margin: '0 0 8px' }}>{title}</h2>
-      <p style={{ margin: 0, color: 'var(--color-text-secondary)' }}>
-        Halaman {title} akan diimplementasikan pada tahap berikutnya.
-      </p>
-    </div>
-  );
-}
-
 export default function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Navigate to="/login" replace />} />
-        <Route path="/login" element={<LoginPage />} />
+      <AuthProvider>
+        <Routes>
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
 
-        <Route element={<MainLayout />}>
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/data-barang" element={<DataBarangPage />} />
-          <Route path="/data-barang/:id" element={<DetailBarangPage />} />
-          <Route path="/barang-masuk" element={<BarangMasukPage />} />
-          <Route path="/barang-keluar" element={<BarangKeluarPage />} />
-          <Route path="/kadaluwarsa" element={<KadaluwarsaPage />} />
-          <Route path="/riwayat-stok" element={<RiwayatStokPage />} />
-          <Route path="/laporan" element={<LaporanPage />} />
-          <Route path="/pengaturan" element={<PengaturanPage />} />
-          <Route path="/laporan" element={<PlaceholderPage title="Laporan" />} />
-          <Route
-            path="/pengaturan"
-            element={<PlaceholderPage title="Pengaturan" />}
-          />
-        </Route>
+          <Route element={<PublicOnlyRoute />}>
+            <Route path="/login" element={<LoginPage />} />
+          </Route>
 
-        <Route path="*" element={<Navigate to="/login" replace />} />
-      </Routes>
+          <Route element={<ProtectedRoute />}>
+            <Route element={<MainLayout />}>
+              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/data-barang" element={<DataBarangPage />} />
+              <Route path="/data-barang/:id" element={<DetailBarangPage />} />
+              <Route path="/barang-masuk" element={<BarangMasukPage />} />
+              <Route path="/barang-keluar" element={<BarangKeluarPage />} />
+              <Route path="/kadaluwarsa" element={<KadaluwarsaPage />} />
+              <Route path="/riwayat-stok" element={<RiwayatStokPage />} />
+              <Route path="/laporan" element={<LaporanPage />} />
+              <Route path="/pengaturan" element={<PengaturanPage />} />
+            </Route>
+          </Route>
+
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
+      </AuthProvider>
     </BrowserRouter>
   );
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Store,
   User,
@@ -12,36 +12,57 @@ import {
 } from 'lucide-react';
 import Input from '../../components/Input/Input';
 import Button from '../../components/Button/Button';
+import { useAuth } from '../../context/authContextStore';
 import './LoginPage.css';
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const [username, setUsername] = useState('affan.sembako');
-  const [password, setPassword] = useState('••••••••••••');
+  const location = useLocation();
+  const { login } = useAuth();
+
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [feedbackMessage, setFeedbackMessage] = useState('');
+  const [isError, setIsError] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (event) => {
+  const redirectTarget = location.state?.from?.pathname || '/dashboard';
+
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
-    if (!username.trim() || !password.trim()) {
+    const trimmedUsername = username.trim();
+    if (!trimmedUsername || !password) {
+      setIsError(true);
       setFeedbackMessage('Nama pengguna dan kata sandi wajib diisi.');
       return;
     }
 
+    setIsSubmitting(true);
+    setIsError(false);
     setFeedbackMessage('');
-    navigate('/dashboard', {
-      state: {
-        loggedInUser: username.trim(),
+
+    try {
+      await login({
+        username: trimmedUsername,
+        password,
         rememberMe,
-      },
-    });
+      });
+      navigate(redirectTarget, { replace: true });
+    } catch (error) {
+      setIsError(true);
+      setFeedbackMessage(error.message || 'Gagal masuk. Periksa kembali kredensial Anda.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleForgotPassword = (event) => {
     event.preventDefault();
-    setFeedbackMessage('Gunakan nama pengguna & kata sandi bawaan untuk masuk ke prototipe frontend.');
+    setIsError(false);
+    setFeedbackMessage('Silakan hubungi pemilik toko atau ubah kata sandi melalui menu Pengaturan setelah masuk.');
   };
 
   return (
@@ -180,13 +201,21 @@ export default function LoginPage() {
               </div>
 
               {feedbackMessage && (
-                <p className="st-login-feedback" role="status">
+                <p
+                  className="st-login-feedback"
+                  role={isError ? 'alert' : 'status'}
+                  style={isError ? { color: '#b91c1c' } : undefined}
+                >
                   {feedbackMessage}
                 </p>
               )}
 
-              <Button type="submit" className="st-login-submit-btn">
-                Masuk
+              <Button
+                type="submit"
+                className="st-login-submit-btn"
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? 'Memproses...' : 'Masuk'}
               </Button>
             </form>
 

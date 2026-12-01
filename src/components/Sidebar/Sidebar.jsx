@@ -16,10 +16,8 @@ import {
 } from 'lucide-react';
 import OverlayModal from '../OverlayModal/OverlayModal';
 import Button from '../Button/Button';
-import {
-  storeProfile,
-  kadaluwarsaBatchRows,
-} from '../../data/dummyInventory';
+import { useAuth } from '../../context/authContextStore';
+import { kadaluwarsaBatchRows } from '../../data/dummyInventory';
 import './Sidebar.css';
 
 const mainMenu = [
@@ -46,16 +44,29 @@ const otherMenu = [
 
 export default function Sidebar() {
   const navigate = useNavigate();
+  const { user, store, logout } = useAuth();
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const activeProfile = {
+    appName: store?.appName || 'SembakoTrack',
+    storeName: store?.storeName || 'Toko Bapak Affan',
+    ownerName: user?.ownerName || 'Bapak Affan',
+    roleLabel: user?.roleLabel || 'Pemilik Toko',
+    initials: user?.initials || 'BA',
+  };
 
   // Menghitung jumlah batch yang sudah kadaluwarsa
   const expiredCount = kadaluwarsaBatchRows.filter(
     (item) => item.status === 'Kadaluwarsa'
   ).length;
 
-  const handleConfirmLogout = () => {
+  const handleConfirmLogout = async () => {
+    setIsLoggingOut(true);
+    await logout();
+    setIsLoggingOut(false);
     setIsLogoutOpen(false);
-    navigate('/login');
+    navigate('/login', { replace: true });
   };
 
   const renderItems = (items) => (
@@ -100,8 +111,8 @@ export default function Sidebar() {
           <Store size={18} />
         </span>
         <div className="st-sidebar-brand-text">
-          <div className="st-sidebar-app-name">{storeProfile.appName}</div>
-          <div className="st-sidebar-store-name">{storeProfile.storeName}</div>
+          <div className="st-sidebar-app-name">{activeProfile.appName}</div>
+          <div className="st-sidebar-store-name">{activeProfile.storeName}</div>
         </div>
       </div>
 
@@ -137,10 +148,10 @@ export default function Sidebar() {
       </div>
 
       <div className="st-sidebar-profile">
-        <span className="st-sidebar-avatar">{storeProfile.initials}</span>
+        <span className="st-sidebar-avatar">{activeProfile.initials}</span>
         <div className="st-sidebar-user-info">
-          <div className="st-sidebar-user-name">{storeProfile.ownerName}</div>
-          <div className="st-sidebar-user-role">{storeProfile.roleLabel}</div>
+          <div className="st-sidebar-user-name">{activeProfile.ownerName}</div>
+          <div className="st-sidebar-user-role">{activeProfile.roleLabel}</div>
         </div>
         <button
           type="button"
@@ -178,9 +189,10 @@ export default function Sidebar() {
               type="button"
               className="st-logout-confirm"
               onClick={handleConfirmLogout}
+              disabled={isLoggingOut}
             >
               <LogOut size={15} />
-              <span>Keluar</span>
+              <span>{isLoggingOut ? 'Keluar...' : 'Keluar'}</span>
             </Button>
           </div>
         </div>
