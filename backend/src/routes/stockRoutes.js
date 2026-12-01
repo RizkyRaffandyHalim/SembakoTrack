@@ -24,6 +24,44 @@ const stockOutSchema = z.object({
   note: z.string().optional().default(''),
 });
 
+export const stockInRouter = Router();
+stockInRouter.post('/', validateBody(stockInSchema), async (req, res, next) => {
+  try {
+    const result = await recordStockIn(req.body);
+    res.status(201).json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
+stockInRouter.get('/today', async (_req, res, next) => {
+  try {
+    const items = await getTodayStockIn();
+    res.status(200).json(items);
+  } catch (error) {
+    next(error);
+  }
+});
+
+export const stockOutRouter = Router();
+stockOutRouter.post('/', validateBody(stockOutSchema), async (req, res, next) => {
+  try {
+    const result = await recordStockOut(req.body);
+    res.status(201).json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
+stockOutRouter.get('/today', async (_req, res, next) => {
+  try {
+    const items = await getTodayStockOut();
+    res.status(200).json(items);
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.post('/in', validateBody(stockInSchema), async (req, res, next) => {
   try {
     const result = await recordStockIn(req.body);
