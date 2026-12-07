@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Store,
@@ -19,6 +19,10 @@ import {
   dashboardSummary,
   dashboardNeedsAttention,
   defaultStoreSettings,
+  fetchSettingsData,
+  saveSettingsData,
+  getSavedStoreLogo,
+  saveStoreLogo,
 } from '../../data/dummyInventory';
 import './PengaturanPage.css';
 
@@ -47,10 +51,18 @@ export default function PengaturanPage() {
     ...defaultStoreSettings,
   }));
   const [form, setForm] = useState(() => ({ ...defaultStoreSettings }));
-  const [logoPreview, setLogoPreview] = useState('');
+  const [logoPreview, setLogoPreview] = useState(() => getSavedStoreLogo());
   const [activeNav, setActiveNav] = useState('profil-toko');
   const [topbarSearch, setTopbarSearch] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
+  useEffect(() => {
+    fetchSettingsData()
+      .then((res) => {
+        setSavedSettings(res.settings);
+        setForm(res.settings);
+      })
+      .catch((err) => console.error('Gagal memuat pengaturan:', err.message));
+  }, []);
 
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
@@ -64,13 +76,19 @@ export default function PengaturanPage() {
 
   const notifications = useMemo(
     () =>
-      dashboardNeedsAttention.slice(0, 3).map((entry) => ({
-        id: entry.id,
-        title: entry.name,
-        detail: `${entry.remaining} · ${entry.status}`,
-      })),
-    []
+      dashboardNeedsAttention.slice(0, 3).map((item) => {
+        const hasRemaining = item.remaining && item.remaining !== '-';
+        const extraInfo = hasRemaining ? item.remaining : item.meta;
+
+        return {
+          id: item.id,
+          title: item.name,
+          detail: extraInfo ? `${extraInfo} · ${item.status}` : item.status,
+        };
+      }),
+    [dashboardNeedsAttention]
   );
+
 
   const handleNavSelect = (sectionId) => {
     setActiveNav(sectionId);
@@ -103,18 +121,25 @@ export default function PengaturanPage() {
 
   const handleCancelChanges = () => {
     setForm({ ...savedSettings });
+    setLogoPreview(getSavedStoreLogo());
     setStatusMessage('Perubahan dibatalkan.');
   };
 
-  const handleSaveSettings = (e) => {
+  const handleSaveSettings = async (e) => {
     e.preventDefault();
     const cleanedDays = Math.max(1, Number(form.nearExpiryDays) || 30);
     const nextSaved = { ...form, nearExpiryDays: cleanedDays };
-    setForm(nextSaved);
-    setSavedSettings(nextSaved);
-    setStatusMessage('Pengaturan toko berhasil disimpan.');
-  };
 
+    try {
+      await saveSettingsData(nextSaved);
+      saveStoreLogo(logoPreview);
+      setForm(nextSaved);
+      setSavedSettings(nextSaved);
+      setStatusMessage('Pengaturan dan logo toko berhasil disimpan.');
+    } catch (err) {
+      setStatusMessage(`Gagal menyimpan pengaturan: ${err.message}`);
+    }
+  };
   const handlePasswordSubmit = (e) => {
     e.preventDefault();
     if (!passwordForm.currentPassword || !passwordForm.newPassword) {

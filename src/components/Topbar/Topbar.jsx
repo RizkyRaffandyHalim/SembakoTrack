@@ -10,8 +10,8 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import {
-  dashboardNeedsAttention,
-  dataBarangItems,
+  fetchDashboardData,
+  fetchDataBarangData,
 } from '../../data/dummyInventory';
 import './Topbar.css';
 
@@ -53,11 +53,12 @@ const defaultNotifications = [
 export default function Topbar({
   title,
   subtitle,
-  searchValue = '',
+  searchValue,
   onSearchChange,
+  dateLabel,
   notifications = [],
-  badgeCount,
 }) {
+  
   const navigate = useNavigate();
   const searchInputRef = useRef(null);
   const searchContainerRef = useRef(null);
@@ -86,72 +87,96 @@ export default function Topbar({
   const activeSearchValue =
     onSearchChange !== undefined ? searchValue : internalSearch;
 
-  const searchResults = useMemo(() => {
-    const keyword = activeSearchValue.trim().toLowerCase();
-    if (!keyword) return [];
+  const [liveProducts, setLiveProducts] = useState([]);
 
-    const sourceItems = Array.isArray(dataBarangItems)
-      ? dataBarangItems
-      : dashboardNeedsAttention;
+useEffect(() => {
+  let isMounted = true;
+  fetchDataBarangData()
+    .then((res) => {
+      if (isMounted && Array.isArray(res?.items)) {
+        setLiveProducts(res.items);
+      }
+    })
+    .catch(() => {
+      if (isMounted) setLiveProducts([]);
+    });
 
-    return sourceItems
-      .filter(
-        (item) =>
-          String(item.name || '').toLowerCase().includes(keyword) ||
-          String(item.category || '').toLowerCase().includes(keyword) ||
-          String(item.id || '').toLowerCase().includes(keyword)
-      )
-      .slice(0, 6);
-  }, [activeSearchValue]);
+  return () => {
+    isMounted = false;
+  };
+}, []);
 
-  const initialItems =
-    Array.isArray(notifications) && notifications.length > 0
-      ? notifications.map((item, idx) => ({
-          id: item.id || `notif-${idx}`,
-          type:
-            item.type ||
-            (String(item.detail || '').toLowerCase().includes('kadaluwarsa')
-              ? 'expired'
-              : String(item.detail || '').toLowerCase().includes('hari lagi')
-                ? 'warning'
-                : 'success'),
-          title: item.title,
-          detail: item.detail,
-          time: item.time || (idx === 0 ? '5 mnt' : idx === 1 ? '1 jam' : '3 jam'),
-          unread: item.unread !== undefined ? item.unread : true,
-        }))
-      : defaultNotifications;
+const searchResults = useMemo(() => {
+  const keyword = activeSearchValue.trim().toLowerCase();
+  if (!keyword) return [];
 
-  const [notifItems, setNotifItems] = useState(initialItems);
+  return liveProducts
+    .filter(
+      (item) =>
+        String(item.name || '').toLowerCase().includes(keyword) ||
+        String(item.category || '').toLowerCase().includes(keyword) ||
+        String(item.code || item.id || '').toLowerCase().includes(keyword)
+    )
+    .slice(0, 6);
+}, [activeSearchValue, liveProducts]);
 
-  useEffect(() => {
-    if (Array.isArray(notifications) && notifications.length > 0) {
-      setNotifItems((prev) =>
-        notifications.map((item, idx) => {
-          const existingItem = prev.find(
-            (entry) => entry.id === (item.id || `notif-${idx}`)
-          );
+const READ_STORAGE_KEY = 'sembakotrack_read_notifs';
 
-          return {
-            id: item.id || `notif-${idx}`,
-            type:
-              item.type ||
-              (String(item.detail || '').toLowerCase().includes('Kadaluwarsa')
-                ? 'expired'
-                : String(item.detail || '').toLowerCase().includes('hari lagi')
-                  ? 'warning'
-                  : 'success'),
-            title: item.title,
-            detail: item.detail,
-            time: item.time || (idx === 0 ? '5 mnt' : idx === 1 ? '1 jam' : '3 jam'),
-            unread:
-              existingItem?.unread ??
-              (item.unread !== undefined ? item.unread : true),
-          };
-        })
-      );
-    }
-  }, [notifications]);
+const getSavedReadIds = () => {
+  try {
+    const raw = localStorage.getItem(READ_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+};
+
+const saveReadIds = (ids) => {
+  try {
+    localStorage.setItem(READ_STORAGE_KEY, JSON.stringify([...new Set(ids)]));
+  } catch {
+    // abaikan jika storage penuh
+  }
+};
+
+const [notifItems, setNotifItems] = useState([]);
+
+useEffect(() => {
+  let isMounted = true;
+
+  fetchDashboardData()
+    .then((res) => {
+      if (!isMounted) return;
+      const attentionList = res.dashboardNeedsAttention || [];
+      const readIds = getSavedReadIds();
+
+      const mapped = attentionList.slice(0, 5).map((item, idx) => {
+        const notifId = String(item.id || `notif-${idx}`);
+        const isExpired =
+          String(item.status || '').toLowerCase() === 'kadaluwarsa';
+        const hasRemaining = item.remaining && item.remaining !== '-';
+        const extraInfo = hasRemaining ? item.remaining : item.meta;
+
+        return {
+          id: notifId,
+          type: isExpired ? 'expired' : 'warning',
+          title: `${item.name} ${isExpired ? 'sudah kadaluwarsa' : 'mendekati kadaluwarsa'}`,
+          detail: extraInfo ? `${extraInfo} · ${item.status}` : item.status,
+          time: 'Hari ini',
+          unread: !readIds.includes(notifId),
+        };
+      });
+
+      setNotifItems(mapped);
+    })
+    .catch(() => {
+      if (isMounted) setNotifItems([]);
+    });
+
+  return () => {
+    isMounted = false;
+  };
+}, []);
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -228,12 +253,15 @@ export default function Topbar({
   const displayBadge = unreadCount;
 
   const handleMarkAllRead = () => {
+    const currentIds = notifItems.map((entry) => String(entry.id));
+    saveReadIds([...getSavedReadIds(), ...currentIds]);
     setNotifItems((prev) =>
       prev.map((entry) => ({ ...entry, unread: false }))
     );
   };
 
   const handleMarkSingleRead = (id) => {
+    saveReadIds([...getSavedReadIds(), String(id)]);
     setNotifItems((prev) =>
       prev.map((entry) =>
         entry.id === id ? { ...entry, unread: false } : entry

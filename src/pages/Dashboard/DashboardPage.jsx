@@ -14,23 +14,47 @@ import Topbar from '../../components/Topbar/Topbar';
 import Button from '../../components/Button/Button';
 import StatusBadge from '../../components/StatusBadge/StatusBadge';
 import {
-  dashboardSummary,
-  dailyFlowChart,
-  expiryBreakdown,
-  dashboardNeedsAttention,
-  dashboardRecentActivities,
+  dashboardSummary as initialSummary,
+  dailyFlowChart as initialChart,
+  expiryBreakdown as initialExpiry,
+  fetchDashboardData,
 } from '../../data/dummyInventory';
 import './DashboardPage.css';
-
-const maxChartValue = Math.max(
-  ...dailyFlowChart.flatMap((entry) => [entry.masuk, entry.keluar])
-);
 
 export default function DashboardPage() {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
-
   const [currentDate, setCurrentDate] = useState(() => new Date());
+
+  // State menampung data dari backend SQLite
+  const [dashData, setDashData] = useState({
+    dashboardSummary: initialSummary,
+    dailyFlowChart: initialChart,
+    expiryBreakdown: initialExpiry,
+    dashboardNeedsAttention: [],
+    dashboardRecentActivities: [],
+  });
+
+  useEffect(() => {
+    fetchDashboardData()
+      .then((res) => {
+        setDashData(res);
+      })
+      .catch((err) => console.error('Gagal memuat dashboard:', err.message));
+  }, []);
+
+  const {
+    dashboardSummary,
+    dailyFlowChart,
+    expiryBreakdown,
+    dashboardNeedsAttention,
+    dashboardRecentActivities,
+  } = dashData;
+
+  const maxChartValue = Math.max(
+    ...dailyFlowChart.flatMap((entry) => [entry.masuk, entry.keluar]),
+    1
+  );
 
   useEffect(() => {
     const dateInterval = setInterval(() => {
@@ -56,7 +80,7 @@ export default function DashboardPage() {
         item.meta.toLowerCase().includes(keyword) ||
         item.status.toLowerCase().includes(keyword)
     );
-  }, [searchQuery]);
+  }, [searchQuery, dashboardNeedsAttention]);
 
   const filteredActivities = useMemo(() => {
     const keyword = searchQuery.trim().toLowerCase();
@@ -66,16 +90,21 @@ export default function DashboardPage() {
         item.title.toLowerCase().includes(keyword) ||
         item.subtitle.toLowerCase().includes(keyword)
     );
-  }, [searchQuery]);
+  }, [searchQuery, dashboardRecentActivities]);
 
   const notifications = useMemo(
     () =>
-      dashboardNeedsAttention.slice(0, 3).map((item) => ({
-        id: item.id,
-        title: item.name,
-        detail: `${item.remaining} · ${item.status}`,
-      })),
-    []
+      dashboardNeedsAttention.slice(0, 3).map((item) => {
+        const hasRemaining = item.remaining && item.remaining !== '-';
+        const extraInfo = hasRemaining ? item.remaining : item.meta;
+
+        return {
+          id: item.id,
+          title: item.name,
+          detail: extraInfo ? `${extraInfo} · ${item.status}` : item.status,
+        };
+      }),
+    [dashboardNeedsAttention]
   );
 
   const renderStatIcon = (tone) => {

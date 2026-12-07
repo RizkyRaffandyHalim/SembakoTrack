@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Download,
@@ -16,12 +16,11 @@ import Topbar from '../../components/Topbar/Topbar';
 import Button from '../../components/Button/Button';
 import StatusBadge from '../../components/StatusBadge/StatusBadge';
 import OverlayModal from '../../components/OverlayModal/OverlayModal';
+import { api } from '../../services/api';
 import {
   dashboardSummary,
   dashboardNeedsAttention,
-  dataBarangItems,
-  dataBarangDetails,
-  barangMasukTodayList,
+  fetchBarangMasukData,
 } from '../../data/dummyInventory';
 import './BarangMasukPage.css';
 
@@ -120,14 +119,26 @@ const emptyBarangMasukForm = {
 export default function BarangMasukPage() {
   const navigate = useNavigate();
 
-  const [catalog, setCatalog] = useState(() =>
-    dataBarangItems.map((entry) => ({ ...entry }))
-  );
+  const [catalog, setCatalog] = useState([]);
   const [formState, setFormState] = useState(emptyBarangMasukForm);
-  const [todayEntries, setTodayEntries] = useState(barangMasukTodayList);
+  const [todayEntries, setTodayEntries] = useState([]);
   const [topbarSearch, setTopbarSearch] = useState('');
   const [savedNotice, setSavedNotice] = useState('');
   const [savedReceipt, setSavedReceipt] = useState(null);
+
+  const reloadBarangMasuk = async () => {
+    try {
+      const res = await fetchBarangMasukData();
+      setCatalog(res.catalog);
+      setTodayEntries(res.todayEntries);
+    } catch (err) {
+      console.error('Gagal memuat data barang masuk:', err.message);
+    }
+  };
+
+  useEffect(() => {
+    reloadBarangMasuk();
+  }, []);
 
   const selectedProduct = useMemo(() => {
     if (!formState.selectedId) return null;
@@ -136,13 +147,7 @@ export default function BarangMasukPage() {
     );
   }, [catalog, formState.selectedId]);
 
-  const batchCount = useMemo(() => {
-    if (!selectedProduct) return 0;
-    const preset =
-      dataBarangDetails[selectedProduct.id] ||
-      dataBarangDetails[selectedProduct.code];
-    return preset ? preset.batches.length : 1;
-  }, [selectedProduct]);
+  const batchCount = selectedProduct ? selectedProduct.batchCount : 0;
 
   const numericQty = Math.max(0, Number(formState.quantity) || 0);
   const currentStock = selectedProduct ? selectedProduct.stock : 0;
@@ -179,13 +184,19 @@ export default function BarangMasukPage() {
 
   const notifications = useMemo(
     () =>
-      dashboardNeedsAttention.slice(0, 3).map((entry) => ({
-        id: entry.id,
-        title: entry.name,
-        detail: `${entry.remaining} · ${entry.status}`,
-      })),
-    []
+      dashboardNeedsAttention.slice(0, 3).map((item) => {
+        const hasRemaining = item.remaining && item.remaining !== '-';
+        const extraInfo = hasRemaining ? item.remaining : item.meta;
+
+        return {
+          id: item.id,
+          title: item.name,
+          detail: extraInfo ? `${extraInfo} · ${item.status}` : item.status,
+        };
+      }),
+    [dashboardNeedsAttention]
   );
+
 
   const handleSelectProduct = (event) => {
     const nextId = event.target.value;
@@ -203,57 +214,30 @@ export default function BarangMasukPage() {
     setSavedNotice('');
   };
 
-  const handleSubmitStockIn = (event) => {
-    event.preventDefault();
-    if (!selectedProduct || numericQty <= 0) return;
+const handleSubmitStockIn = async (event) => {
+  event.preventDefault();
+  if (!selectedProduct || numericQty <= 0) return;
 
-    const resolvedUnit = formState.unit || selectedProduct.unit;
-    const nextStockTotal = selectedProduct.stock + numericQty;
-    const nextExpiryLabel = formState.noExpiry
-      ? 'Tidak tertera'
-      : formState.expiryDate
-        ? formatDateShortId(formState.expiryDate)
-        : selectedProduct.expiryDate;
+  const resolvedUnit = formState.unit || selectedProduct.unit;
+  const nextStockTotal = selectedProduct.stock + numericQty;
+  const resolvedStatus =
+    formState.noExpiry || formState.expiryDate
+      ? expiryEval.status
+      : selectedProduct.status;
 
-    const resolvedStatus =
-      formState.noExpiry || formState.expiryDate
-        ? expiryEval.status
-        : selectedProduct.status;
+  try {
+    await api.stockIn({
+      productId: selectedProduct.dbId || selectedProduct.id,
+      quantity: numericQty,
+      unit: resolvedUnit,
+      entryDate: formState.entryDate || undefined,
+      expiryDate: formState.noExpiry ? null : formState.expiryDate || null,
+      noExpiry: formState.noExpiry,
+      note: formState.note.trim() || undefined,
+    });
 
-    setCatalog((prev) =>
-      prev.map((entry) =>
-        entry.id === selectedProduct.id
-          ? {
-              ...entry,
-              stock: nextStockTotal,
-              unit: resolvedUnit,
-              expiryDate: nextExpiryLabel,
-              status: resolvedStatus,
-            }
-          : entry
-      )
-    );
+    await reloadBarangMasuk();
 
-    const now = new Date();
-    const hh = String(now.getHours()).padStart(2, '0');
-    const mm = String(now.getMinutes()).padStart(2, '0');
-
-    const subtitleText = formState.noExpiry
-      ? `+${numericQty} ${resolvedUnit} · tanpa tanggal`
-      : formState.expiryDate
-        ? `+${numericQty} ${resolvedUnit} · exp. ${formatDateShortId(
-            formState.expiryDate
-          )}`
-        : `+${numericQty} ${resolvedUnit}`;
-
-    const createdEntry = {
-      id: `IN-TODAY-${Date.now()}`,
-      name: selectedProduct.name,
-      subtitle: subtitleText,
-      time: `${hh}.${mm}`,
-    };
-
-    setTodayEntries((prev) => [createdEntry, ...prev]);
     setSavedNotice(
       `${selectedProduct.name} (+${numericQty} ${resolvedUnit}) berhasil disimpan.`
     );
@@ -264,7 +248,10 @@ export default function BarangMasukPage() {
       expiryStatus: resolvedStatus,
     });
     setFormState(emptyBarangMasukForm);
-  };
+  } catch (err) {
+    alert(`Gagal menyimpan barang masuk: ${err.message}`);
+  }
+};
 
   return (
     <section className="st-page st-bm-page">

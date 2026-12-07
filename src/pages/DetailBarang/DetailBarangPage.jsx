@@ -15,12 +15,12 @@ import Topbar from '../../components/Topbar/Topbar';
 import Button from '../../components/Button/Button';
 import StatusBadge from '../../components/StatusBadge/StatusBadge';
 import OverlayModal from '../../components/OverlayModal/OverlayModal';
+import { api } from '../../services/api';
 import {
   dashboardSummary,
   dashboardNeedsAttention,
-  dataBarangItems,
-  dataBarangDetails,
   dataBarangCategories,
+  fetchDetailBarangData,
 } from '../../data/dummyInventory';
 import './DetailBarangPage.css';
 
@@ -35,102 +35,78 @@ const satuanOptions = [
   'pcs',
 ];
 
-function buildInitialDetail(item) {
-  const preset = dataBarangDetails[item.id] || dataBarangDetails[item.code];
-  if (preset) {
-    return {
-      lastInDate: preset.lastInDate,
-      warningNote: preset.warningNote,
-      batches: preset.batches.map((b) => ({ ...b })),
-      history: preset.history.map((h) => ({ ...h })),
-    };
-  }
-
-  return {
-    lastInDate: '20 Nov 2026',
-    warningNote:
-      item.status === 'Mendekati'
-        ? `${item.name} mendekati tanggal kadaluwarsa. Jual lebih dulu.`
-        : '',
-    batches: [
-      {
-        id: `BATCH-${item.code}-1`,
-        label: 'Batch #1',
-        entryDate: '20 Nov 2026',
-        quantity: item.stock,
-        unit: item.unit,
-        expiryDate: item.expiryDate,
-        isExpiryHighlight: item.status === 'Mendekati',
-        status: item.status,
-      },
-    ],
-    history: [
-      {
-        id: `HIS-${item.code}-1`,
-        direction: 'in',
-        deltaText: `+${item.stock} ${item.unit}`,
-        timestamp: '20 Nov 2026 · 09.00',
-        note:
-          item.expiryDate && item.expiryDate !== 'Tidak tertera'
-            ? `Exp. ${item.expiryDate}`
-            : 'Stok awal',
-      },
-    ],
-  };
-}
+const EMPTY_ITEM = {
+  id: '',
+  dbId: null,
+  name: 'Memuat barang...',
+  code: '-',
+  category: '-',
+  unit: 'pcs',
+  stock: 0,
+  expiryDate: 'Tidak tertera',
+  status: 'Aman',
+};
 
 export default function DetailBarangPage() {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const matchedItem = useMemo(() => {
-    return (
-      dataBarangItems.find((entry) => entry.id === id || entry.code === id) ||
-      dataBarangItems[0]
-    );
-  }, [id]);
-
-  const [itemData, setItemData] = useState(matchedItem);
-  const [detailState, setDetailState] = useState(() =>
-    buildInitialDetail(matchedItem)
-  );
+  const [itemData, setItemData] = useState(EMPTY_ITEM);
+  const [detailState, setDetailState] = useState({
+    lastInDate: '-',
+    warningNote: '',
+    batches: [],
+    history: [],
+  });
   const [topbarSearch, setTopbarSearch] = useState('');
 
   const [modalType, setModalType] = useState(null); // 'edit' | 'delete' | 'stock-in' | 'stock-out' | null
   const [editForm, setEditForm] = useState({
-    name: matchedItem.name,
-    code: matchedItem.code,
-    category: matchedItem.category,
-    unit: matchedItem.unit,
-    stock: String(matchedItem.stock),
+    name: '',
+    code: '',
+    category: '',
+    unit: '',
+    stock: '0',
   });
   const [stockQty, setStockQty] = useState('');
   const [stockExpiry, setStockExpiry] = useState('');
 
+  const reloadDetail = async () => {
+    try {
+      const result = await fetchDetailBarangData(id);
+      setItemData(result.itemData);
+      setDetailState(result.detailState);
+      setEditForm({
+        name: result.itemData.name,
+        code: result.itemData.code,
+        category: result.itemData.category,
+        unit: result.itemData.unit,
+        stock: String(result.itemData.stock),
+      });
+    } catch (err) {
+      console.error('Gagal memuat detail barang:', err.message);
+    }
+  };
+
   useEffect(() => {
-    const found =
-      dataBarangItems.find((entry) => entry.id === id || entry.code === id) ||
-      dataBarangItems[0];
-    setItemData(found);
-    setDetailState(buildInitialDetail(found));
-    setEditForm({
-      name: found.name,
-      code: found.code,
-      category: found.category,
-      unit: found.unit,
-      stock: String(found.stock),
-    });
+    reloadDetail();
   }, [id]);
 
   const notifications = useMemo(
     () =>
-      dashboardNeedsAttention.slice(0, 3).map((entry) => ({
-        id: entry.id,
-        title: entry.name,
-        detail: `${entry.remaining} · ${entry.status}`,
-      })),
-    []
+      dashboardNeedsAttention.slice(0, 3).map((item) => {
+        const hasRemaining = item.remaining && item.remaining !== '-';
+        const extraInfo = hasRemaining ? item.remaining : item.meta;
+
+        return {
+          id: item.id,
+          title: item.name,
+          detail: extraInfo ? `${extraInfo} · ${item.status}` : item.status,
+        };
+      }),
+    [dashboardNeedsAttention]
   );
+
 
   const openEditModal = () => {
     setEditForm({
@@ -153,99 +129,68 @@ export default function DetailBarangPage() {
     setModalType(null);
   };
 
-  const handleSaveEdit = (event) => {
+  const handleSaveEdit = async (event) => {
     event.preventDefault();
     const trimmedName = editForm.name.trim();
     if (!trimmedName) return;
 
-    const updatedStock = Math.max(0, Number(editForm.stock) || 0);
-    const updatedUnit = editForm.unit || itemData.unit;
-
-    setItemData((prev) => ({
-      ...prev,
-      name: trimmedName,
-      code: editForm.code.trim() || prev.code,
-      category: editForm.category || prev.category,
-      unit: updatedUnit,
-      stock: updatedStock,
-    }));
-
-    setDetailState((prev) => ({
-      ...prev,
-      batches: prev.batches.map((b) => ({ ...b, unit: updatedUnit })),
-    }));
-
-    closeModal();
+    try {
+      const targetId = itemData.dbId || itemData.id;
+      await api.updateProduct(targetId, {
+        name: trimmedName,
+        code: editForm.code.trim() || itemData.code,
+        category: editForm.category || itemData.category,
+        unit: editForm.unit || itemData.unit,
+      });
+      await reloadDetail();
+      closeModal();
+    } catch (err) {
+      alert(`Gagal memperbarui barang: ${err.message}`);
+    }
   };
 
-  const handleConfirmDelete = () => {
-    closeModal();
-    navigate('/data-barang');
+  const handleConfirmDelete = async () => {
+    try {
+      const targetId = itemData.dbId || itemData.id;
+      await api.deleteProduct(targetId);
+      closeModal();
+      navigate('/data-barang');
+    } catch (err) {
+      alert(`Gagal menghapus barang: ${err.message}`);
+    }
   };
 
-  const handleSaveStockMovement = (event) => {
+  const handleSaveStockMovement = async (event) => {
     event.preventDefault();
     const qty = Math.max(1, Number(stockQty) || 0);
     if (qty <= 0) return;
 
+    const targetId = itemData.dbId || itemData.id;
     const isStockIn = modalType === 'stock-in';
-    const nextStock = isStockIn
-      ? itemData.stock + qty
-      : Math.max(0, itemData.stock - qty);
 
-    setItemData((prev) => ({
-      ...prev,
-      stock: nextStock,
-      expiryDate:
-        isStockIn && stockExpiry.trim() ? stockExpiry.trim() : prev.expiryDate,
-    }));
+    try {
+      if (isStockIn) {
+        await api.stockIn({
+          productId: targetId,
+          quantity: qty,
+          expiryDate: stockExpiry.trim() || null,
+          note: 'Barang masuk dari halaman detail',
+        });
+      } else {
+        await api.stockOut({
+          productId: targetId,
+          quantity: qty,
+          note: 'Terjual',
+        });
+      }
 
-    setDetailState((prev) => {
-      const nextBatches = isStockIn
-        ? [
-            ...prev.batches,
-            {
-              id: `BATCH-${Date.now()}`,
-              label: `Batch #${prev.batches.length + 1}`,
-              entryDate: '23 Nov 2026',
-              quantity: qty,
-              unit: itemData.unit,
-              expiryDate: stockExpiry.trim() || itemData.expiryDate,
-              isExpiryHighlight: false,
-              status: 'Aman',
-            },
-          ]
-        : prev.batches.map((batch, idx) =>
-            idx === 0
-              ? { ...batch, quantity: Math.max(0, batch.quantity - qty) }
-              : batch
-          );
-
-      const newHistoryEntry = {
-        id: `HIS-${Date.now()}`,
-        direction: isStockIn ? 'in' : 'out',
-        deltaText: `${isStockIn ? '+' : '-'}${qty} ${itemData.unit}`,
-        timestamp: '23 Nov 2026 · 12.20',
-        note: isStockIn
-          ? stockExpiry.trim()
-            ? `Exp. ${stockExpiry.trim()}`
-            : 'Barang masuk'
-          : 'Terjual',
-      };
-
-      return {
-        ...prev,
-        lastInDate: isStockIn ? '23 Nov 2026' : prev.lastInDate,
-        batches: nextBatches,
-        history: [newHistoryEntry, ...prev.history],
-      };
-    });
-
-    closeModal();
+      await reloadDetail();
+      closeModal();
+    } catch (err) {
+      alert(`Gagal mencatat transaksi stok: ${err.message}`);
+    }
   };
-
   const activeBatchCount = detailState.batches.length;
-
   return (
     <section className="st-page st-dt-page">
       <Topbar

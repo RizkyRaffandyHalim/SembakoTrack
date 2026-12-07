@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -18,13 +18,14 @@ import Topbar from '../../components/Topbar/Topbar';
 import Button from '../../components/Button/Button';
 import StatusBadge from '../../components/StatusBadge/StatusBadge';
 import OverlayModal from '../../components/OverlayModal/OverlayModal';
+import { api } from '../../services/api';
 import {
   dashboardSummary,
   dashboardNeedsAttention,
   dataBarangChips,
   dataBarangCategories,
   dataBarangStatuses,
-  dataBarangItems,
+  fetchDataBarangData,
 } from '../../data/dummyInventory';
 import './DataBarangPage.css';
 
@@ -106,7 +107,20 @@ function parseExpiryInput(rawExpiry) {
 
 export default function DataBarangPage() {
   const navigate = useNavigate();
-  const [items, setItems] = useState(dataBarangItems);
+  const [items, setItems] = useState([]);
+  const [chips, setChips] = useState(dataBarangChips);
+  const reloadProducts = async () => {
+    try {
+      const result = await fetchDataBarangData();
+      setItems(result.items);
+      setChips(result.chips);
+    } catch (err) {
+      console.error('Gagal memuat data barang:', err.message);
+    }
+  };
+  useEffect(() => {
+    reloadProducts();
+  }, []);
   const [topbarSearch, setTopbarSearch] = useState('');
   const [keyword, setKeyword] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Semua');
@@ -149,13 +163,19 @@ export default function DataBarangPage() {
 
   const notifications = useMemo(
     () =>
-      dashboardNeedsAttention.slice(0, 3).map((entry) => ({
-        id: entry.id,
-        title: entry.name,
-        detail: `${entry.remaining} · ${entry.status}`,
-      })),
-    []
+      dashboardNeedsAttention.slice(0, 3).map((item) => {
+        const hasRemaining = item.remaining && item.remaining !== '-';
+        const extraInfo = hasRemaining ? item.remaining : item.meta;
+
+        return {
+          id: item.id,
+          title: item.name,
+          detail: extraInfo ? `${extraInfo} · ${item.status}` : item.status,
+        };
+      }),
+    [dashboardNeedsAttention]
   );
+
 
   const handleChipSelect = (chipId) => {
     setSelectedCategory(chipId);
@@ -202,7 +222,7 @@ export default function DataBarangPage() {
     setActiveItem(null);
   };
 
-  const handleSaveForm = (event) => {
+  const handleSaveForm = async (event) => {
     event.preventDefault();
     const trimmedName = formState.name.trim();
     if (!trimmedName) return;
@@ -212,45 +232,54 @@ export default function DataBarangPage() {
     const resolvedCategory = formState.category || 'Beras & Tepung';
     const normalizedStock = Math.max(0, Number(formState.stock) || 0);
     const resolvedUnit = formState.unit || 'bungkus';
-    const expiryInfo = parseExpiryInput(formState.expiryDate);
 
-    if (modalMode === 'add') {
-      const newEntry = {
-        id: resolvedCode,
-        name: trimmedName,
-        code: resolvedCode,
-        category: resolvedCategory,
-        stock: normalizedStock,
-        unit: resolvedUnit,
-        expiryDate: expiryInfo.formattedDate,
-        status: expiryInfo.status,
-      };
-      setItems((prev) => [newEntry, ...prev]);
-      setCurrentPage(1);
-    } else if (modalMode === 'edit' && activeItem) {
-      setItems((prev) =>
-        prev.map((entry) =>
-          entry.id === activeItem.id
-            ? {
-                ...entry,
-                name: trimmedName,
-                code: resolvedCode,
-                category: resolvedCategory,
-                stock: normalizedStock,
-                unit: resolvedUnit,
-              }
-            : entry
-        )
-      );
+    try {
+      if (modalMode === 'add') {
+        const created = await api.createProduct({
+          name: trimmedName,
+          code: resolvedCode,
+          category: resolvedCategory,
+          unit: resolvedUnit,
+        });
+
+        // Jika mengisi stok awal saat tambah barang, catat sebagai batch masuk pertama
+        const newProductId = created?.data?.id || created?.id;
+        if (normalizedStock > 0 && newProductId) {
+          await api.stockIn({
+            productId: newProductId,
+            quantity: normalizedStock,
+            expiryDate: formState.expiryDate || null,
+            note: 'Stok awal barang baru',
+          });
+        }
+        setCurrentPage(1);
+      } else if (modalMode === 'edit' && activeItem) {
+        const targetId = activeItem.dbId || activeItem.id;
+        await api.updateProduct(targetId, {
+          name: trimmedName,
+          code: resolvedCode,
+          category: resolvedCategory,
+          unit: resolvedUnit,
+        });
+      }
+
+      await reloadProducts();
+      closeModal();
+    } catch (err) {
+      alert(`Gagal menyimpan barang: ${err.message}`);
     }
-
-    closeModal();
   };
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!activeItem) return;
-    setItems((prev) => prev.filter((entry) => entry.id !== activeItem.id));
-    closeModal();
+    try {
+      const targetId = activeItem.dbId || activeItem.id;
+      await api.deleteProduct(targetId);
+      await reloadProducts();
+      closeModal();
+    } catch (err) {
+      alert(`Gagal menghapus barang: ${err.message}`);
+    }
   };
 
   const startRange =
@@ -348,7 +377,7 @@ export default function DataBarangPage() {
       </div>
 
       <div className="st-db-chips-row" role="tablist" aria-label="Filter kategori cepat">
-        {dataBarangChips.map((chip) => {
+        {chips.map((chip) => {
           const isSelected = selectedCategory === chip.id;
           return (
             <button

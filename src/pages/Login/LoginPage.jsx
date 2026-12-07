@@ -12,17 +12,20 @@ import {
 } from 'lucide-react';
 import Input from '../../components/Input/Input';
 import Button from '../../components/Button/Button';
+import { api } from '../../services/api';
 import './LoginPage.css';
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const [username, setUsername] = useState('affan.sembako');
-  const [password, setPassword] = useState('••••••••••••');
+  const [username, setUsername] = useState('admin');
+  const [password, setPassword] = useState('admin123');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [feedbackMessage, setFeedbackMessage] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
 
-  const handleSubmit = (event) => {
+
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
     if (!username.trim() || !password.trim()) {
@@ -31,17 +34,34 @@ export default function LoginPage() {
     }
 
     setFeedbackMessage('');
-    navigate('/dashboard', {
-      state: {
-        loggedInUser: username.trim(),
-        rememberMe,
-      },
-    });
+    setIsLoading(true);
+
+    try {
+      const response = await api.login(username.trim(), password);
+
+      // Simpan data sesi pengguna dari backend SQLite
+      const storage = rememberMe ? localStorage : sessionStorage;
+      storage.setItem('st_token', response.token);
+      storage.setItem('st_user', JSON.stringify(response.user));
+      
+      navigate('/dashboard', {
+        state: {
+          loggedInUser: response.user.fullName || response.user.username,
+          rememberMe,
+        },
+      });
+    } catch (error) {
+      setFeedbackMessage(
+        error.message || 'Gagal terhubung ke server backend. Pastikan server menyala.'
+      );
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleForgotPassword = (event) => {
     event.preventDefault();
-    setFeedbackMessage('Gunakan nama pengguna & kata sandi bawaan untuk masuk ke prototipe frontend.');
+    setFeedbackMessage('Gunakan akun bawaan database (admin / admin123) untuk masuk.');
   };
 
   return (

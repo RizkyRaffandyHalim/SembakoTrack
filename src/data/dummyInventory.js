@@ -1,4 +1,6 @@
-export const storeProfile = {
+import { api } from "../services/api";
+
+export const  storeProfile = {
   appName: 'SembakoTrack',
   storeName: 'Toko Bapak Affan',
   ownerName: 'Bapak Affan',
@@ -998,3 +1000,896 @@ export const dummyStockHistory = [
     date: '2026-11-22',
   },
 ];
+// Mengubah timestamp UTC dari SQLite ("YYYY-MM-DD HH:MM:SS") ke objek Date lokal WIB
+function parseSqliteUtcDate(rawDateTime) {
+  if (!rawDateTime) return null;
+  // Jika belum ada penanda zona waktu, tambahkan 'Z' agar dianggap UTC lalu otomatis dikonversi ke jam lokal (WIB)
+  const isoString = rawDateTime.includes('T')
+    ? rawDateTime
+    : `${rawDateTime.replace(' ', 'T')}Z`;
+  const parsed = new Date(isoString);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function formatWibTime(rawDateTime) {
+  const date = parseSqliteUtcDate(rawDateTime);
+  if (!date) return '-';
+  return date
+    .toLocaleTimeString('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    })
+    .replace(':', '.');
+}
+
+function formatWibDateKey(rawDateTime) {
+  const date = parseSqliteUtcDate(rawDateTime);
+  if (!date) return 'Tanpa Tanggal';
+  // Menghasilkan YYYY-MM-DD sesuai tanggal WIB (bukan tanggal UTC)
+  return date.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+}
+
+export async function fetchDashboardData() {
+  const [dashRes, batchRes, movRes, settingsRes] = await Promise.allSettled([
+    api.getDashboard(),
+    api.getExpiryBatches(),
+    api.getStockMovements(),
+    fetchSettingsData(),
+  ]);
+
+  const data =
+    dashRes.status === 'fulfilled' ? dashRes.value?.data || dashRes.value || {} : {};
+  const rawBatches =
+    batchRes.status === 'fulfilled'
+      ? Array.isArray(batchRes.value?.data)
+        ? batchRes.value.data
+        : Array.isArray(batchRes.value)
+          ? batchRes.value
+          : []
+      : [];
+  const rawMovements =
+    movRes.status === 'fulfilled'
+      ? Array.isArray(movRes.value?.data)
+        ? movRes.value.data
+        : Array.isArray(movRes.value)
+          ? movRes.value
+          : []
+      : [];
+
+  const summary = data.summary || {};
+  const exp = data.expiryBreakdown || {};
+  const nearDays = Number(
+    settingsRes.status === 'fulfilled' && settingsRes.value?.settings?.nearExpiryDays
+      ? settingsRes.value.settings.nearExpiryDays
+      : defaultStoreSettings?.nearExpiryDays || 30
+  );
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  // Hitung cadangan daftar "Perlu Diperiksa" dari batch aktif jika attentionItems backend kosong
+  const computedAttention = [];
+  rawBatches
+    .filter((b) => Number(b.quantity ?? b.remainingQuantity ?? 0) > 0)
+    .forEach((b, idx) => {
+      if (!b.expiryDate || b.expiryDate === 'Tidak tertera') return;
+      const parsed = new Date(b.expiryDate);
+      if (Number.isNaN(parsed.getTime())) return;
+
+      const targetDay = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+      const diffDays = Math.round((targetDay - startToday) / (1000 * 60 * 60 * 24));
+      const qty = Number(b.quantity ?? b.remainingQuantity ?? 0);
+      const unit = b.unit || 'pcs';
+
+      if (diffDays < 0) {
+        computedAttention.push({
+          id: b.productCode || String(b.productId || idx),
+          name: b.productName || b.name || 'Barang',
+          meta: `${qty} ${unit} · exp. ${formatExpiryLabelId(b.expiryDate)}`,
+          remaining: `Lewat ${Math.abs(diffDays)} hari`,
+          status: 'Kadaluwarsa',
+          sortDays: diffDays,
+        });
+      } else if (diffDays <= nearDays) {
+        computedAttention.push({
+          id: b.productCode || String(b.productId || idx),
+          name: b.productName || b.name || 'Barang',
+          meta: `${qty} ${unit} · exp. ${formatExpiryLabelId(b.expiryDate)}`,
+          remaining: diffDays === 0 ? 'Hari ini' : `${diffDays} hari lagi`,
+          status: 'Mendekati',
+          sortDays: diffDays,
+        });
+      }
+    });
+
+  computedAttention.sort((a, b) => a.sortDays - b.sortDays);
+
+  const mappedAttention =
+    Array.isArray(data.attentionItems) && data.attentionItems.length > 0
+      ? data.attentionItems.map((item) => ({
+          id: item.productCode || String(item.productId || item.id),
+          name: item.productName || item.name,
+          meta: `${item.quantity || 0} ${item.unit || ''} · exp. ${formatExpiryLabelId(item.expiryDate)}`.trim(),
+          remaining: item.remainingText || item.remaining || '-',
+          status: item.status === 'Kedaluwarsa' ? 'Kadaluwarsa' : item.status || 'Mendekati',
+        }))
+      : computedAttention.slice(0, 5);
+
+  // Petakan aktivitas terbaru
+  const sourceActivities =
+    Array.isArray(data.recentActivities) && data.recentActivities.length > 0
+      ? data.recentActivities
+      : rawMovements.slice(0, 5);
+
+  const mappedActivities = sourceActivities.slice(0, 5).map((act, idx) => {
+    const isIn = act.movementType === 'Masuk';
+    const delta = Number(act.quantityDelta ?? act.quantity ?? 0);
+    const sign = delta > 0 ? `+${delta}` : `${delta}`;
+    const timePart = formatWibTime(act.occurredAt || act.createdAt);
+    return {
+      id: `ACT-${act.id || idx}`,
+      title: act.productName || 'Barang',
+      subtitle: `${act.movementType} · ${sign} ${act.unit || ''}`.trim(),
+      time: timePart,
+      direction: isIn ? 'in' : 'out',
+    };
+  });
+
+  const amanCount = exp.Aman ?? 0;
+  const mendekatiCount = exp.Mendekati ?? 0;
+  const kadaluwarsaCount = exp.Kedaluwarsa ?? 0;
+  const totalJenis = summary.totalProducts ?? 0;
+  const needAttention =
+    mappedAttention.length > 0 ? Math.max(summary.needAttentionCount ?? 0, mappedAttention.length) : 0;
+
+  const safePercent = totalJenis > 0 ? Math.round((amanCount / totalJenis) * 100) : 100;
+
+  const dayNames = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+  const chartMap = {
+    Sen: { day: 'Sen', masuk: 0, keluar: 0 },
+    Sel: { day: 'Sel', masuk: 0, keluar: 0 },
+    Rab: { day: 'Rab', masuk: 0, keluar: 0 },
+    Kam: { day: 'Kam', masuk: 0, keluar: 0 },
+    Jum: { day: 'Jum', masuk: 0, keluar: 0 },
+    Sab: { day: 'Sab', masuk: 0, keluar: 0 },
+    Min: { day: 'Min', masuk: 0, keluar: 0 },
+  };
+
+  if (Array.isArray(data.dailyFlow)) {
+    data.dailyFlow.forEach((row) => {
+      const d = new Date(row.date);
+      if (!Number.isNaN(d.getTime())) {
+        const dayLabel = dayNames[d.getDay()];
+        if (chartMap[dayLabel]) {
+          chartMap[dayLabel].masuk += row.stockIn || 0;
+          chartMap[dayLabel].keluar += row.stockOut || 0;
+        }
+      }
+    });
+  }
+
+  const ownerName =
+    settingsRes.status === 'fulfilled' && settingsRes.value?.settings?.ownerName
+      ? settingsRes.value.settings.ownerName
+      : defaultStoreSettings.ownerName;
+
+  const nowDate = new Date();
+  const currentHour = nowDate.getHours();
+  const timeGreeting =
+    currentHour < 11
+      ? 'Selamat pagi'
+      : currentHour < 15
+        ? 'Selamat siang'
+        : currentHour < 18
+          ? 'Selamat sore'
+          : 'Selamat malam';
+
+  const todayFullDate = nowDate.toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+
+  return {
+    dashboardSummary: {
+      ...dashboardSummary,
+      greetingTitle: `${timeGreeting}, ${ownerName}`,
+      greetingDateBadge: todayFullDate,
+      greetingSubtitle:
+        needAttention > 0
+          ? `Ada ${needAttention} barang yang perlu diperiksa hari ini. Cek dulu sebelum toko buka, ya.`
+          : 'Semua stok dalam kondisi aman hari ini. Tidak ada barang mendekati kedaluwarsa.',
+      quickCounts: {
+        aman: amanCount,
+        mendekati: mendekatiCount,
+        kadaluwarsa: kadaluwarsaCount,
+      },
+      mainStats: [
+        { id: 'jenis-barang', label: 'Jenis Barang', value: totalJenis, tone: 'green', targetRoute: '/data-barang' },
+        { id: 'barang-masuk', label: 'Barang Masuk', value: summary.totalStockIn ?? 0, tone: 'blue', targetRoute: '/barang-masuk' },
+        { id: 'barang-keluar', label: 'Barang Keluar', value: summary.totalStockOut ?? 0, tone: 'violet', targetRoute: '/barang-keluar' },
+        { id: 'perlu-diperiksa', label: 'Perlu Diperiksa', value: needAttention, tone: 'amber', targetRoute: '/kadaluwarsa' },
+      ],
+    },
+    dailyFlowChart: ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((d) => chartMap[d]),
+    expiryBreakdown: {
+      percentageLabel: `${safePercent}%`,
+      captionLabel: 'stok aman',
+      totalLabel: `${totalJenis} jenis barang`,
+      items: [
+        { key: 'aman', label: 'Aman', countText: `${amanCount} barang` },
+        { key: 'mendekati', label: 'Mendekati', countText: `${mendekatiCount} barang` },
+        { key: 'kadaluwarsa', label: 'Kadaluwarsa', countText: `${kadaluwarsaCount} barang` },
+      ],
+    },
+    dashboardNeedsAttention: mappedAttention,
+    dashboardRecentActivities: mappedActivities,
+  };
+}
+
+// Helper menghitung jumlah per kategori dari data SQLite asli
+export function buildDataBarangChips(items = []) {
+  return [
+    { id: 'Semua', label: 'Semua', count: items.length },
+    ...dataBarangCategories.map((cat) => ({
+      id: cat,
+      label: cat,
+      count: items.filter((item) => item.category === cat).length,
+    })),
+  ];
+}
+
+function formatExpiryLabelId(rawDate) {
+  if (!rawDate || rawDate === 'Tidak tertera') return 'Tidak tertera';
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(rawDate).trim());
+  if (!match) return String(rawDate);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  return `${Number(match[3])} ${months[Number(match[2]) - 1] || match[2]} ${match[1]}`;
+}
+
+function getExpiryStatusFromDate(rawDate, nearDays = 30) {
+  if (!rawDate || rawDate === 'Tidak tertera') return 'Tanpa Tanggal';
+  const parsed = new Date(rawDate);
+  if (Number.isNaN(parsed.getTime())) return 'Aman';
+
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const targetDay = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+  const diffDays = Math.round((targetDay - startToday) / (1000 * 60 * 60 * 24));
+
+  if (diffDays < 0) return 'Kadaluwarsa';
+  if (diffDays <= nearDays) return 'Mendekati';
+  return 'Aman';
+}
+
+export async function fetchDataBarangData() {
+  const [prodRes, batchRes] = await Promise.all([
+    api.getProducts(),
+    api.getExpiryBatches().catch(() => ({ data: [] })),
+  ]);
+
+  const rawList = Array.isArray(prodRes?.data)
+    ? prodRes.data
+    : Array.isArray(prodRes?.data?.products)
+      ? prodRes.data.products
+      : Array.isArray(prodRes)
+        ? prodRes
+        : [];
+
+  const rawBatches = Array.isArray(batchRes?.data)
+    ? batchRes.data
+    : Array.isArray(batchRes?.data?.batches)
+      ? batchRes.data.batches
+      : Array.isArray(batchRes)
+        ? batchRes
+        : [];
+
+  // Kelompokkan batch aktif per productId untuk mencari kadaluwarsa terdekat
+  const batchesByProductId = {};
+  rawBatches.forEach((b) => {
+    const pid = Number(b.productId);
+    const qty = Number(b.quantity ?? b.remainingQuantity ?? 0);
+    if (!pid || qty <= 0) return;
+
+    if (!batchesByProductId[pid]) batchesByProductId[pid] = [];
+    batchesByProductId[pid].push(b);
+  });
+
+  const nearDays = Number(defaultStoreSettings?.nearExpiryDays || 30);
+
+  const items = rawList.map((item) => {
+    const pid = Number(item.id);
+    const activeBatches = batchesByProductId[pid] || [];
+
+    // Urutkan batch yang punya tanggal kadaluwarsa dari yang paling dekat
+    const validDatedBatches = activeBatches
+      .filter((b) => b.expiryDate && b.expiryDate !== 'Tidak tertera')
+      .sort((a, b) => new Date(a.expiryDate) - new Date(b.expiryDate));
+
+    const nearestRawDate =
+      validDatedBatches[0]?.expiryDate ||
+      (item.nearestExpiryDate && item.nearestExpiryDate !== 'Tidak tertera'
+        ? item.nearestExpiryDate
+        : item.expiryDate && item.expiryDate !== 'Tidak tertera'
+          ? item.expiryDate
+          : null);
+
+    let resolvedStatus = 'Tanpa Tanggal';
+    if (nearestRawDate) {
+      resolvedStatus = getExpiryStatusFromDate(nearestRawDate, nearDays);
+    } else if (activeBatches.length === 0 && item.status) {
+      resolvedStatus = item.status === 'Kedaluwarsa' ? 'Kadaluwarsa' : item.status;
+    }
+
+    return {
+      id: item.code || String(item.id),
+      dbId: item.id,
+      name: item.name,
+      code: item.code || `BRG-${String(item.id).padStart(3, '0')}`,
+      category: item.category || 'Beras & Tepung',
+      stock: item.currentStock ?? item.stock ?? item.totalStock ?? 0,
+      unit: item.unit || 'pcs',
+      expiryDate: formatExpiryLabelId(nearestRawDate),
+      status: resolvedStatus,
+    };
+  });
+
+  return {
+    items,
+    chips: buildDataBarangChips(items),
+  };
+}
+export async function fetchDetailBarangData(idParam) {
+  let targetId = idParam;
+
+  // Jika parameter URL berupa kode barang (misal "BRG-003"), cari ID angka aslinya dulu
+  if (Number.isNaN(Number(idParam))) {
+    const listRes = await api.getProducts();
+    const rawList = listRes.data || listRes || [];
+    const matched = rawList.find(
+      (p) => p.code === idParam || String(p.id) === String(idParam)
+    );
+    if (matched) targetId = matched.id;
+  }
+
+  const res = await api.getProductById(targetId);
+  const data = res.data || res || {};
+  const product = data.product || data;
+
+  const normalizedStatus =
+    product.status === 'Kedaluwarsa' ? 'Kadaluwarsa' : product.status || 'Aman';
+
+  const rawBatches = Array.isArray(data.batches) ? data.batches : [];
+  const mappedBatches = rawBatches.map((b, idx) => {
+    const bStatus =
+      b.status === 'Kedaluwarsa' ? 'Kadaluwarsa' : b.status || 'Aman';
+    return {
+      id: b.id || `BATCH-${idx + 1}`,
+      label: b.batchCode || `Batch #${idx + 1}`,
+      entryDate: b.entryDate || (b.createdAt ? b.createdAt.slice(0, 10) : '-'),
+      quantity: b.quantity ?? b.remainingQuantity ?? 0,
+      unit: product.unit || 'pcs',
+      expiryDate: b.expiryDate || 'Tidak tertera',
+      isExpiryHighlight: bStatus === 'Mendekati' || bStatus === 'Kadaluwarsa',
+      status: bStatus,
+    };
+  });
+
+  const rawHistory = Array.isArray(data.movements || data.history)
+    ? data.movements || data.history
+    : [];
+  const mappedHistory = rawHistory.map((h, idx) => {
+    const isIn = h.movementType === 'Masuk' || h.direction === 'in';
+    const delta = h.quantityDelta ?? h.quantity ?? 0;
+    const sign = delta > 0 ? `+${delta}` : `${delta}`;
+    return {
+      id: h.id || `HIS-${idx + 1}`,
+      direction: isIn ? 'in' : 'out',
+      deltaText: `${sign} ${product.unit || ''}`.trim(),
+      timestamp: h.occurredAt || h.timestamp || '-',
+      note: h.note || (isIn ? 'Barang masuk' : 'Terjual'),
+    };
+  });
+
+  const hasWarning = mappedBatches.find(
+    (b) => b.status === 'Kadaluwarsa' || b.status === 'Mendekati'
+  );
+
+  return {
+    itemData: {
+      id: product.code || String(product.id),
+      dbId: product.id,
+      name: product.name || 'Barang',
+      code: product.code || `BRG-${String(product.id).padStart(3, '0')}`,
+      category: product.category || 'Beras & Tepung',
+      unit: product.unit || 'pcs',
+      stock: product.currentStock ?? product.stock ?? product.totalStock ?? 0,
+      expiryDate: product.nearestExpiryDate || product.expiryDate || 'Tidak tertera',
+      status: normalizedStatus,
+    },
+    detailState: {
+      lastInDate:
+        mappedBatches[mappedBatches.length - 1]?.entryDate ||
+        mappedHistory.find((h) => h.direction === 'in')?.timestamp ||
+        '-',
+      warningNote: hasWarning
+        ? `${hasWarning.label} berstatus ${hasWarning.status}. Prioritaskan pengeluaran sesuai FEFO.`
+        : '',
+      batches: mappedBatches,
+      history: mappedHistory,
+    },
+  };
+}
+// Mengambil katalog barang & riwayat masuk untuk BarangMasukPage
+export async function fetchBarangMasukData() {
+  const [prodRes, movRes] = await Promise.all([
+    api.getProducts(),
+    api.getStockMovements(),
+  ]);
+
+  const rawProducts = prodRes.data || prodRes || [];
+  const rawMovements = movRes.data || movRes || [];
+
+  const catalog = Array.isArray(rawProducts)
+    ? rawProducts.map((item) => ({
+        id: item.code || String(item.id),
+        dbId: item.id,
+        name: item.name,
+        code: item.code || `BRG-${String(item.id).padStart(3, '0')}`,
+        category: item.category || 'Beras & Tepung',
+        stock: item.currentStock ?? item.stock ?? item.totalStock ?? 0,
+        unit: item.unit || 'bungkus',
+        expiryDate: item.nearestExpiryDate || item.expiryDate || 'Tidak tertera',
+        status: item.status === 'Kedaluwarsa' ? 'Kadaluwarsa' : item.status || 'Aman',
+        batchCount: item.batchCount ?? 1,
+      }))
+    : [];
+
+  const todayEntries = Array.isArray(rawMovements)
+    ? rawMovements
+        .filter((m) => m.movementType === 'Masuk')
+        .slice(0, 10)
+        .map((m) => {
+          const timePart = formatWibTime(m.occurredAt);
+          const notePart = m.note ? ` · ${m.note}` : '';
+          return {
+            id: `IN-${m.id}`,
+            name: m.productName,
+            subtitle: `+${Math.abs(m.quantityDelta || 0)} ${m.unit || ''}${notePart}`.trim(),
+            time: timePart,
+          };
+        })
+    : [];
+
+  return { catalog, todayEntries };
+}
+
+// Mengambil katalog, urutan batch FEFO, & riwayat keluar untuk BarangKeluarPage
+export async function fetchBarangKeluarData() {
+  const [prodRes, batchRes, movRes] = await Promise.all([
+    api.getProducts(),
+    api.getExpiryBatches(),
+    api.getStockMovements(),
+  ]);
+
+  const rawProducts = prodRes.data || prodRes || [];
+  const rawBatches = batchRes.data || batchRes || [];
+  const rawMovements = movRes.data || movRes || [];
+
+  const catalog = Array.isArray(rawProducts)
+    ? rawProducts.map((item) => ({
+        id: item.code || String(item.id),
+        dbId: item.id,
+        name: item.name,
+        code: item.code || `BRG-${String(item.id).padStart(3, '0')}`,
+        category: item.category || 'Beras & Tepung',
+        stock: item.currentStock ?? item.stock ?? item.totalStock ?? 0,
+        unit: item.unit || 'bungkus',
+        expiryDate: item.nearestExpiryDate || item.expiryDate || 'Tidak tertera',
+        status: item.status === 'Kedaluwarsa' ? 'Kadaluwarsa' : item.status || 'Aman',
+      }))
+    : [];
+
+  // Kelompokkan batch per produk untuk sidebar "Keluarkan lebih dulu" (FEFO)
+  const batchesByProduct = {};
+  if (Array.isArray(rawBatches)) {
+    catalog.forEach((prod) => {
+      const prodBatches = rawBatches.filter(
+        (b) => Number(b.productId) === Number(prod.dbId) && (b.quantity ?? b.remainingQuantity ?? 0) > 0
+      );
+      if (prodBatches.length > 0) {
+        const mapped = prodBatches.map((b, idx) => {
+          const qty = b.quantity ?? b.remainingQuantity ?? 0;
+          const label = b.batchCode || `Batch #${idx + 1}`;
+          return {
+            id: b.id || `B-${prod.dbId}-${idx}`,
+            title: label,
+            meta: `${qty} ${prod.unit} · exp. ${b.expiryDate || 'Tidak tertera'}`,
+            quantity: qty,
+            isPriority: idx === 0,
+          };
+        });
+        batchesByProduct[prod.id] = {
+          priorityLabel: mapped[0].title,
+          batches: mapped,
+        };
+      }
+    });
+  }
+
+  const todayTransactions = Array.isArray(rawMovements)
+    ? rawMovements
+        .filter((m) => m.movementType === 'Keluar')
+        .slice(0, 10)
+        .map((m) => {
+          const timePart = formatWibTime(m.occurredAt);
+          const reasonLabel = m.note || 'Terjual';
+          const isExpired = reasonLabel.toLowerCase().includes('kadaluwarsa') || reasonLabel.toLowerCase().includes('kedaluwarsa');
+          return {
+            id: `OUT-${m.id}`,
+            name: m.productName,
+            meta: `${reasonLabel} · ${timePart}`,
+            delta: `-${Math.abs(m.quantityDelta || 0)} ${m.unit || ''}`.trim(),
+            tone: isExpired ? 'red' : 'violet',
+          };
+        })
+    : [];
+
+  return { catalog, batchesByProduct, todayTransactions };
+}
+export async function fetchKadaluwarsaData() {
+  const res = await api.getExpiryBatches();
+  const rawBatches = Array.isArray(res?.data)
+    ? res.data
+    : Array.isArray(res?.data?.batches)
+      ? res.data.batches
+      : Array.isArray(res)
+        ? res
+        : [];
+
+  const today = new Date();
+  const startToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+
+  const rows = rawBatches
+    .filter((b) => (b.quantity ?? b.remainingQuantity ?? 0) > 0)
+    .map((b, idx) => {
+      const qty = b.quantity ?? b.remainingQuantity ?? 0;
+      const rawStatus = b.status === 'Kedaluwarsa' ? 'Kadaluwarsa' : b.status;
+
+      let status = rawStatus || 'Aman';
+      let remainingText = '—';
+      let remainingTone = 'none';
+      let progressPercent = 0;
+
+      if (!b.expiryDate || b.expiryDate === 'Tidak tertera') {
+        status = 'Tanpa Tanggal';
+      } else {
+        const expDate = new Date(b.expiryDate);
+        if (!Number.isNaN(expDate.getTime())) {
+          const diffDays = Math.round((expDate - startToday) / (1000 * 60 * 60 * 24));
+          if (diffDays < 0) {
+            status = 'Kadaluwarsa';
+            remainingText = `Lewat ${Math.abs(diffDays)} hari`;
+            remainingTone = 'danger';
+            progressPercent = 100;
+          } else if (diffDays <= 30) {
+            status = 'Mendekati';
+            remainingText = `${diffDays} hari lagi`;
+            remainingTone = 'warning';
+            progressPercent = Math.min(95, Math.max(15, Math.round(((30 - diffDays) / 30) * 100)));
+          } else {
+            status = 'Aman';
+            remainingText = `${diffDays} hari lagi`;
+            remainingTone = 'success';
+            progressPercent = 25;
+          }
+        }
+      }
+
+      return {
+        id: `BCH-${b.id || idx + 1}`,
+        dbId: b.id,
+        productId: b.productCode || String(b.productId),
+        dbProductId: b.productId,
+        name: b.productName || b.name || 'Barang',
+        category: b.category || 'Beras & Tepung',
+        entryDate: b.entryDate || (b.createdAt ? b.createdAt.slice(0, 10) : '-'),
+        quantity: qty,
+        unit: b.unit || 'pcs',
+        expiryDate: b.expiryDate || 'Tidak tertera',
+        remainingText,
+        remainingTone,
+        progressPercent,
+        status,
+      };
+    });
+
+  const countAman = rows.filter((r) => r.status === 'Aman').length;
+  const countMendekati = rows.filter((r) => r.status === 'Mendekati').length;
+  const countKadaluwarsa = rows.filter((r) => r.status === 'Kadaluwarsa').length;
+  const countTanpaTanggal = rows.filter((r) => r.status === 'Tanpa Tanggal').length;
+
+  const summaryCards = [
+    { id: 'Aman', label: 'Aman', count: countAman, tone: 'green', points: '2,22 14,17 26,19 38,10 50,12 62,4' },
+    { id: 'Mendekati', label: 'Mendekati', count: countMendekati, tone: 'amber', points: '2,20 14,15 26,18 38,9 50,13 62,5' },
+    { id: 'Kadaluwarsa', label: 'Kadaluwarsa', count: countKadaluwarsa, tone: 'red', points: '2,5 14,11 26,8 38,16 50,12 62,21' },
+    { id: 'Tanpa Tanggal', label: 'Tanpa Tanggal', count: countTanpaTanggal, tone: 'blue', points: '2,21 14,18 26,14 38,15 50,8 62,4' },
+  ];
+
+  const filterChips = [
+    { id: 'Semua', label: 'Semua', count: rows.length },
+    { id: 'Kadaluwarsa', label: 'Kadaluwarsa', count: countKadaluwarsa },
+    { id: 'Mendekati', label: 'Mendekati', count: countMendekati },
+    { id: 'Aman', label: 'Aman', count: countAman },
+    { id: 'Tanpa Tanggal', label: 'Tanpa Tanggal', count: countTanpaTanggal },
+  ];
+
+  return { rows, summaryCards, filterChips };
+}
+export async function fetchRiwayatStokData() {
+  const res = await api.getStockMovements();
+  const rawMovements = Array.isArray(res?.data)
+    ? res.data
+    : Array.isArray(res?.data?.movements)
+      ? res.data.movements
+      : Array.isArray(res)
+        ? res
+        : [];
+
+  const groupsMap = new Map();
+
+  rawMovements.forEach((m, idx) => {
+    const rawDateTime = m.occurredAt || m.createdAt || '';
+    const dateKey = formatWibDateKey(rawDateTime);
+    const timePart = formatWibTime(rawDateTime);
+
+    let dateHeading = dateKey;
+    if (dateKey !== 'Tanpa Tanggal') {
+      const parsedDate = new Date(`${dateKey}T00:00:00`);
+      if (!Number.isNaN(parsedDate.getTime())) {
+        dateHeading = parsedDate.toLocaleDateString('id-ID', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        });
+      }
+    }
+
+    if (!groupsMap.has(dateKey)) {
+      groupsMap.set(dateKey, {
+        id: `GRP-${dateKey}`,
+        dateHeading,
+        items: [],
+      });
+    }
+
+    const isIn = m.movementType === 'Masuk';
+    const delta = m.quantityDelta ?? m.quantity ?? 0;
+    const absQty = Math.abs(delta);
+    const noteText = m.note || (isIn ? 'Barang masuk' : 'Terjual');
+    const isExpiredNote =
+      noteText.toLowerCase().includes('kadaluwarsa') ||
+      noteText.toLowerCase().includes('kedaluwarsa');
+
+    groupsMap.get(dateKey).items.push({
+      id: `TRX-${m.id || idx + 1}`,
+      time: timePart,
+      name: m.productName || 'Barang',
+      code: m.productCode || `BRG-${String(m.productId || 0).padStart(3, '0')}`,
+      type: isIn ? 'Masuk' : 'Keluar',
+      quantityText: `${isIn ? '+' : '-'}${absQty} ${m.unit || ''}`.trim(),
+      quantityTone: isIn ? 'blue' : isExpiredNote ? 'danger' : 'violet',
+      endingStock: `${m.endingStock ?? 0} ${m.unit || ''}`.trim(),
+      note: noteText,
+      noteTone: isExpiredNote ? 'danger' : 'muted',
+    });
+  });
+
+  const groups = Array.from(groupsMap.values());
+  const totalMasuk = rawMovements.filter((m) => m.movementType === 'Masuk').length;
+  const totalKeluar = rawMovements.filter((m) => m.movementType === 'Keluar').length;
+
+  const periodeOptions = [
+    {
+      id: 'semua-periode',
+      label: 'Semua Periode',
+      total: rawMovements.length,
+      masuk: totalMasuk,
+      keluar: totalKeluar,
+    },
+  ];
+
+  return { groups, periodeOptions };
+}
+export async function fetchLaporanData(period = 'Minggu ini') {
+  // 1. Konversi tab periode menjadi query startDate & endDate untuk backend
+  const now = new Date();
+  const endDate = now.toISOString().split('T')[0];
+  const start = new Date(now);
+
+  if (period === 'Minggu ini') {
+    start.setDate(now.getDate() - 7);
+  } else if (period === 'Bulan ini') {
+    start.setDate(now.getDate() - 30);
+  } else if (period === '3 bulan') {
+    start.setDate(now.getDate() - 90);
+  }
+  const startDate = start.toISOString().split('T')[0];
+
+  const res = await api.getReportSummary(`?startDate=${startDate}&endDate=${endDate}`);
+  const rawPeriod = res?.data || res || {};
+
+  const rawTopItems = Array.isArray(rawPeriod.topFiveProducts)
+    ? rawPeriod.topFiveProducts
+    : Array.isArray(rawPeriod.topItems)
+      ? rawPeriod.topItems
+      : [];
+
+  const maxSold = rawTopItems.reduce(
+    (max, item) => Math.max(max, Number(item.totalOut ?? item.totalSold ?? item.quantity ?? 0)),
+    1
+  );
+
+  const mappedTopItems = rawTopItems.map((item, idx) => {
+    const qty = Number(item.totalOut ?? item.totalSold ?? item.quantity ?? 0);
+    return {
+      rank: item.rank || idx + 1,
+      name: item.name || item.productName || 'Barang',
+      amountText: `${qty} ${item.unit || 'unit'}`.trim(),
+      barPercent: Math.max(10, Math.round((qty / maxSold) * 100)),
+    };
+  });
+
+
+  const soldCount = Number(
+    rawPeriod.totalItemsSold ??
+      rawPeriod.soldCount ??
+      rawPeriod.totalSold ??
+      0
+  );
+
+  const topProductName =
+    typeof rawPeriod.topProduct === 'object' && rawPeriod.topProduct !== null
+      ? rawPeriod.topProduct.name
+      : rawPeriod.topProduct || (mappedTopItems[0] ? mappedTopItems[0].name : '-');
+
+  const subtitleMap = {
+    'Minggu ini': '5 barang paling banyak keluar minggu ini',
+    'Bulan ini': '5 barang paling banyak keluar bulan ini',
+    '3 bulan': '5 barang paling banyak keluar dalam 3 bulan',
+  };
+
+  return {
+    topSubtitle: subtitleMap[period] || `Barang paling banyak keluar (${period})`,
+    soldCount,
+    topProduct: topProductName,
+    profitRateLabel: rawPeriod.profitRateLabel || '7,5%',
+    modalShare: Number(rawPeriod.modalShare ?? 60),
+    familyShare: Number(rawPeriod.familyShare ?? 40),
+    topItems: mappedTopItems,
+  };
+}
+const USERNAME_STORAGE_KEY = 'sembakotrack_username';
+
+function buildDefaultUsername(ownerName) {
+  const cleaned = String(ownerName || '')
+    .toLowerCase()
+    .replace(/^(bapak|pak|ibu|bu)\s+/i, '')
+    .trim()
+    .replace(/[^a-z0-9]+/g, '.');
+  return cleaned ? `${cleaned}.sembako` : defaultStoreSettings.username;
+}
+
+export async function fetchSettingsData() {
+  const res = await api.getSettings();
+  const data = res?.data || res || {};
+  const rawSettings = data.settings || data;
+  const rawUser = data.user || {};
+
+  const storeName =
+    rawSettings.storeName ??
+    rawSettings.store_name ??
+    defaultStoreSettings.storeName;
+
+  const ownerName =
+    rawSettings.ownerName ??
+    rawSettings.owner_name ??
+    defaultStoreSettings.ownerName;
+
+  let savedLocalUsername = '';
+  try {
+    savedLocalUsername = localStorage.getItem(USERNAME_STORAGE_KEY) || '';
+  } catch {
+    savedLocalUsername = '';
+  }
+
+  // Prioritas: field dari API -> simpanan lokal -> turunan otomatis dari nama pemilik di database
+  const resolvedUsername =
+    rawSettings.username ??
+    rawSettings.user_name ??
+    rawUser.username ??
+    (savedLocalUsername || buildDefaultUsername(ownerName));
+
+  const mergedSettings = {
+    ...defaultStoreSettings,
+    storeName,
+    ownerName,
+    address: rawSettings.address ?? defaultStoreSettings.address,
+    nearExpiryDays: Number(
+      rawSettings.nearExpiryDays ??
+        rawSettings.near_expiry_days ??
+        defaultStoreSettings.nearExpiryDays
+    ),
+    showDashboardWarning:
+      rawSettings.showDashboardWarning !== undefined
+        ? Boolean(rawSettings.showDashboardWarning)
+        : defaultStoreSettings.showDashboardWarning,
+    markNoExpiryItems:
+      rawSettings.markNoExpiryItems !== undefined
+        ? Boolean(rawSettings.markNoExpiryItems)
+        : defaultStoreSettings.markNoExpiryItems,
+    pickNearestBatchFirst:
+      rawSettings.pickNearestBatchFirst !== undefined
+        ? Boolean(rawSettings.pickNearestBatchFirst)
+        : defaultStoreSettings.pickNearestBatchFirst,
+    notifyInApp:
+      rawSettings.notifyInApp !== undefined
+        ? Boolean(rawSettings.notifyInApp)
+        : defaultStoreSettings.notifyInApp,
+    username: resolvedUsername,
+  };
+
+  const words = (ownerName || 'BA').trim().split(/\s+/);
+  const initials = words
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() || '')
+    .join('');
+
+  return {
+    settings: mergedSettings,
+    profile: {
+      ...storeProfile,
+      storeName,
+      ownerName,
+      initials: initials || storeProfile.initials,
+    },
+  };
+}
+
+export async function saveSettingsData(payload) {
+  const res = await api.updateSettings(payload);
+  try {
+    if (payload?.username) {
+      localStorage.setItem(USERNAME_STORAGE_KEY, payload.username.trim());
+    }
+  } catch {
+    // abaikan jika storage penuh
+  }
+  window.dispatchEvent(new Event('store-profile-updated'));
+  return res?.data || res;
+}
+const STORE_LOGO_STORAGE_KEY = 'sembakotrack_store_logo';
+
+export function getSavedStoreLogo() {
+  try {
+    return localStorage.getItem(STORE_LOGO_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveStoreLogo(dataUrl) {
+  try {
+    if (dataUrl) {
+      localStorage.setItem(STORE_LOGO_STORAGE_KEY, dataUrl);
+    } else {
+      localStorage.removeItem(STORE_LOGO_STORAGE_KEY);
+    }
+    window.dispatchEvent(new Event('store-logo-updated'));
+  } catch {
+    console.warn('Gagal menyimpan logo ke localStorage (ukuran terlalu besar).');
+  }
+}

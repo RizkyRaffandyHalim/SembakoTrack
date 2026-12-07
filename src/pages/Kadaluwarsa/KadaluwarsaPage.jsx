@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -14,12 +14,13 @@ import Topbar from '../../components/Topbar/Topbar';
 import Button from '../../components/Button/Button';
 import StatusBadge from '../../components/StatusBadge/StatusBadge';
 import OverlayModal from '../../components/OverlayModal/OverlayModal';
+import { api } from '../../services/api';
 import {
   dashboardSummary,
   dashboardNeedsAttention,
   kadaluwarsaSummaryCards,
   kadaluwarsaFilterChips,
-  kadaluwarsaBatchRows,
+  fetchKadaluwarsaData,
 } from '../../data/dummyInventory';
 import './KadaluwarsaPage.css';
 
@@ -35,23 +36,44 @@ function renderSummaryIcon(tone) {
 export default function KadaluwarsaPage() {
   const navigate = useNavigate();
 
-  const [rows, setRows] = useState(() =>
-    kadaluwarsaBatchRows.map((entry) => ({ ...entry }))
-  );
-  const [activeFilter, setActiveFilter] = useState('Semua');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [batchToPull, setBatchToPull] = useState(null);
+  // ✅ Ganti baris 34–42 menjadi:
+const [rows, setRows] = useState([]);
+const [summaryCards, setSummaryCards] = useState(kadaluwarsaSummaryCards);
+const [filterChips, setFilterChips] = useState(kadaluwarsaFilterChips);
+const [activeFilter, setActiveFilter] = useState('Semua');
+const [searchQuery, setSearchQuery] = useState('');
+const [currentPage, setCurrentPage] = useState(1);
+const [batchToPull, setBatchToPull] = useState(null);
 
+const reloadKadaluwarsa = async () => {
+  try {
+    const res = await fetchKadaluwarsaData();
+    setRows(res.rows);
+    setSummaryCards(res.summaryCards);
+    setFilterChips(res.filterChips);
+  } catch (err) {
+    console.error('Gagal memuat data kadaluwarsa:', err.message);
+  }
+};
+
+useEffect(() => {
+  reloadKadaluwarsa();
+}, []);
   const notifications = useMemo(
     () =>
-      dashboardNeedsAttention.slice(0, 3).map((entry) => ({
-        id: entry.id,
-        title: entry.name,
-        detail: `${entry.remaining} · ${entry.status}`,
-      })),
-    []
+      dashboardNeedsAttention.slice(0, 3).map((item) => {
+        const hasRemaining = item.remaining && item.remaining !== '-';
+        const extraInfo = hasRemaining ? item.remaining : item.meta;
+
+        return {
+          id: item.id,
+          title: item.name,
+          detail: extraInfo ? `${extraInfo} · ${item.status}` : item.status,
+        };
+      }),
+    [dashboardNeedsAttention]
   );
+
 
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -122,15 +144,23 @@ export default function KadaluwarsaPage() {
     ];
   }, [safeCurrentPage, totalPages]);
 
-  const handleConfirmPullBatch = () => {
-    if (!batchToPull) return;
+const handleConfirmPullBatch = async () => {
+  if (!batchToPull) return;
 
-    setRows((prev) =>
-      prev.filter((item) => item.id !== batchToPull.id)
-    );
-
+  try {
+    await api.stockOut({
+      productId: batchToPull.dbProductId,
+      batchId: batchToPull.dbId,
+      quantity: batchToPull.quantity,
+      reason: 'Kadaluwarsa',
+      note: 'Kadaluwarsa, ditarik dari rak',
+    });
+    await reloadKadaluwarsa();
     setBatchToPull(null);
-  };
+  } catch (err) {
+    alert(`Gagal menarik batch kadaluwarsa: ${err.message}`);
+  }
+};
 
   return (
     <section className="st-page st-kd-page">
@@ -147,7 +177,7 @@ export default function KadaluwarsaPage() {
       />
 
       <div className="st-kd-summary-grid">
-        {kadaluwarsaSummaryCards.map((card) => (
+        {summaryCards.map((card) => (
           <div
             key={card.id}
             className="st-kd-summary-card"
@@ -206,7 +236,7 @@ export default function KadaluwarsaPage() {
 
         <div className="st-kd-toolbar">
           <div className="st-kd-chips">
-            {kadaluwarsaFilterChips.map((chip) => {
+            {filterChips.map((chip) => {
               const isActive = activeFilter === chip.id;
 
               return (

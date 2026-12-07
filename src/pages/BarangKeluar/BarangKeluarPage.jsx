@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Upload,
@@ -16,12 +16,11 @@ import {
 import Topbar from '../../components/Topbar/Topbar';
 import Button from '../../components/Button/Button';
 import OverlayModal from '../../components/OverlayModal/OverlayModal';
+import { api } from '../../services/api';
 import {
   dashboardSummary,
   dashboardNeedsAttention,
-  dataBarangItems,
-  barangKeluarBatchesByProduct,
-  barangKeluarTodayList,
+  fetchBarangKeluarData,
 } from '../../data/dummyInventory';
 import './BarangKeluarPage.css';
 
@@ -42,49 +41,58 @@ const emptyBarangKeluarForm = {
 export default function BarangKeluarPage() {
   const navigate = useNavigate();
 
-  const [catalog, setCatalog] = useState(() =>
-    dataBarangItems.map((entry) => ({ ...entry }))
+// ✅ Ganti baris 45–88 menjadi:
+const [catalog, setCatalog] = useState([]);
+const [batchesByProduct, setBatchesByProduct] = useState({});
+const [formState, setFormState] = useState(emptyBarangKeluarForm);
+const [todayTransactions, setTodayTransactions] = useState([]);
+const [topbarSearch, setTopbarSearch] = useState('');
+const [savedNotice, setSavedNotice] = useState('');
+const [savedReceipt, setSavedReceipt] = useState(null);
+
+const reloadBarangKeluar = async () => {
+  try {
+    const res = await fetchBarangKeluarData();
+    setCatalog(res.catalog);
+    setBatchesByProduct(res.batchesByProduct);
+    setTodayTransactions(res.todayTransactions);
+  } catch (err) {
+    console.error('Gagal memuat data barang keluar:', err.message);
+  }
+};
+
+useEffect(() => {
+  reloadBarangKeluar();
+}, []);
+
+const selectedProduct = useMemo(() => {
+  if (!formState.selectedId) return null;
+  return (
+    catalog.find((entry) => entry.id === formState.selectedId) || null
   );
-  const [formState, setFormState] = useState(emptyBarangKeluarForm);
-  const [todayTransactions, setTodayTransactions] = useState(
-    barangKeluarTodayList
-  );
-  const [topbarSearch, setTopbarSearch] = useState('');
-  const [savedNotice, setSavedNotice] = useState('');
-  const [savedReceipt, setSavedReceipt] = useState(null);
+}, [catalog, formState.selectedId]);
 
-  const selectedProduct = useMemo(() => {
-    if (!formState.selectedId) return null;
-    return (
-      catalog.find((entry) => entry.id === formState.selectedId) || null
-    );
-  }, [catalog, formState.selectedId]);
-
-  const batchInfo = useMemo(() => {
-    if (!selectedProduct) {
-      return {
-        priorityLabel: '',
-        batches: [],
-      };
-    }
-    const preset = barangKeluarBatchesByProduct[selectedProduct.id];
-    if (preset) {
-      return preset;
-    }
-    return {
-      priorityLabel: 'Batch #1',
-      batches: [
-        {
-          id: `DEF-${selectedProduct.id}-1`,
-          title: 'Batch #1',
-          meta: `${selectedProduct.stock} ${selectedProduct.unit} · exp. ${selectedProduct.expiryDate}`,
-          quantity: selectedProduct.stock,
-          isPriority: true,
-        },
-      ],
-    };
-  }, [selectedProduct]);
-
+const batchInfo = useMemo(() => {
+  if (!selectedProduct) {
+    return { priorityLabel: '', batches: [] };
+  }
+  const preset = batchesByProduct[selectedProduct.id];
+  if (preset) {
+    return preset;
+  }
+  return {
+    priorityLabel: 'Batch #1',
+    batches: [
+      {
+        id: `DEF-${selectedProduct.id}-1`,
+        title: 'Batch #1',
+        meta: `${selectedProduct.stock} ${selectedProduct.unit} · exp. ${selectedProduct.expiryDate}`,
+        quantity: selectedProduct.stock,
+        isPriority: true,
+      },
+    ],
+  };
+}, [selectedProduct, batchesByProduct]);
   const numericQty = Math.max(0, Number(formState.quantity) || 0);
   const currentStock = selectedProduct ? selectedProduct.stock : 0;
   const isInsufficient = Boolean(selectedProduct) && numericQty > currentStock;
@@ -95,43 +103,45 @@ export default function BarangKeluarPage() {
 
   const notifications = useMemo(
     () =>
-      dashboardNeedsAttention.slice(0, 3).map((entry) => ({
-        id: entry.id,
-        title: entry.name,
-        detail: `${entry.remaining} · ${entry.status}`,
-      })),
-    []
+      dashboardNeedsAttention.slice(0, 3).map((item) => {
+        const hasRemaining = item.remaining && item.remaining !== '-';
+        const extraInfo = hasRemaining ? item.remaining : item.meta;
+
+        return {
+          id: item.id,
+          title: item.name,
+          detail: extraInfo ? `${extraInfo} · ${item.status}` : item.status,
+        };
+      }),
+    [dashboardNeedsAttention]
   );
+
 
   const handleResetForm = () => {
     setFormState(emptyBarangKeluarForm);
     setSavedNotice('');
   };
 
-  const handleSubmitStockOut = (event) => {
-    event.preventDefault();
-    if (!selectedProduct || numericQty <= 0 || isInsufficient) return;
+const handleSubmitStockOut = async (event) => {
+  event.preventDefault();
+  if (!selectedProduct || numericQty <= 0 || isInsufficient) return;
 
-    const nextStock = currentStock - numericQty;
-    setCatalog((prev) =>
-      prev.map((entry) =>
-        entry.id === selectedProduct.id ? { ...entry, stock: nextStock } : entry
-      )
-    );
+  const nextStock = currentStock - numericQty;
+  const combinedNote = formState.note.trim()
+    ? `${formState.reason} - ${formState.note.trim()}`
+    : formState.reason;
 
-    const now = new Date();
-    const hh = String(now.getHours()).padStart(2, '0');
-    const mm = String(now.getMinutes()).padStart(2, '0');
+  try {
+    await api.stockOut({
+      productId: selectedProduct.dbId || selectedProduct.id,
+      quantity: numericQty,
+      reason: formState.reason,
+      exitDate: formState.exitDate || undefined,
+      note: combinedNote,
+    });
 
-    const createdItem = {
-      id: `OUT-TODAY-${Date.now()}`,
-      name: selectedProduct.name,
-      meta: `${formState.reason} · ${hh}.${mm}`,
-      delta: `-${numericQty} ${selectedProduct.unit}`,
-      tone: formState.reason === 'Kadaluwarsa' ? 'red' : 'violet',
-    };
+    await reloadBarangKeluar();
 
-    setTodayTransactions((prev) => [createdItem, ...prev]);
     setSavedNotice(
       `${selectedProduct.name} (-${numericQty} ${selectedProduct.unit}) berhasil dicatat.`
     );
@@ -142,8 +152,10 @@ export default function BarangKeluarPage() {
       remainingText: `${nextStock} ${selectedProduct.unit}`,
     });
     setFormState(emptyBarangKeluarForm);
-  };
-
+  } catch (err) {
+    alert(`Gagal menyimpan barang keluar: ${err.message}`);
+  }
+};
   return (
     <section className="st-page st-bk-page">
       <Topbar

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   Filter,
@@ -15,13 +15,15 @@ import {
   dashboardSummary,
   dashboardNeedsAttention,
   riwayatPeriodeOptions,
-  riwayatTransaksiGroups,
+  fetchRiwayatStokData,
 } from '../../data/dummyInventory';
 import './RiwayatStokPage.css';
 
 const PAGE_SIZE = 10;
 
 export default function RiwayatStokPage() {
+  const [groups, setGroups] = useState([]);
+  const [periodeOptions, setPeriodeOptions] = useState(riwayatPeriodeOptions);
   const [selectedPeriode, setSelectedPeriode] = useState(
     riwayatPeriodeOptions[0].id
   );
@@ -30,6 +32,18 @@ export default function RiwayatStokPage() {
   const [topbarSearch, setTopbarSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
 
+  useEffect(() => {
+    fetchRiwayatStokData()
+      .then((res) => {
+        setGroups(res.groups);
+        if (res.periodeOptions.length > 0) {
+          setPeriodeOptions(res.periodeOptions);
+          setSelectedPeriode(res.periodeOptions[0].id);
+        }
+      })
+      .catch((err) => console.error('Gagal memuat riwayat stok:', err.message));
+  }, []);
+
   const handleStatCardClick = (filter) => {
     setTypeFilter(filter);
     setCurrentPage(1);
@@ -37,25 +51,31 @@ export default function RiwayatStokPage() {
 
   const notifications = useMemo(
     () =>
-      dashboardNeedsAttention.slice(0, 3).map((entry) => ({
-        id: entry.id,
-        title: entry.name,
-        detail: `${entry.remaining} · ${entry.status}`,
-      })),
-    []
+      dashboardNeedsAttention.slice(0, 3).map((item) => {
+        const hasRemaining = item.remaining && item.remaining !== '-';
+        const extraInfo = hasRemaining ? item.remaining : item.meta;
+
+        return {
+          id: item.id,
+          title: item.name,
+          detail: extraInfo ? `${extraInfo} · ${item.status}` : item.status,
+        };
+      }),
+    [dashboardNeedsAttention]
   );
+
 
   const activePeriode = useMemo(() => {
     return (
-      riwayatPeriodeOptions.find((p) => p.id === selectedPeriode) ||
-      riwayatPeriodeOptions[0]
+      periodeOptions.find((p) => p.id === selectedPeriode) ||
+      periodeOptions[0]
     );
   }, [selectedPeriode]);
 
   const combinedQuery = `${historySearch} ${topbarSearch}`.trim().toLowerCase();
 
   const filteredGroups = useMemo(() => {
-    return riwayatTransaksiGroups
+    return groups
       .map((grp) => {
         const matchingItems = grp.items.filter((item) => {
           const matchesType =
@@ -74,7 +94,7 @@ export default function RiwayatStokPage() {
         };
       })
       .filter((grp) => grp.items.length > 0);
-  }, [typeFilter, combinedQuery]);
+  }, [groups, typeFilter, combinedQuery]);
 
   const matchedCount = useMemo(
     () => filteredGroups.reduce((acc, grp) => acc + grp.items.length, 0),
@@ -118,7 +138,7 @@ export default function RiwayatStokPage() {
   const endItem = endIndex;
 
   const isDefaultView =
-    selectedPeriode === riwayatPeriodeOptions[0].id &&
+    selectedPeriode === periodeOptions[0].id &&
     typeFilter === 'Semua Jenis' &&
     !combinedQuery;
 
@@ -185,7 +205,7 @@ export default function RiwayatStokPage() {
             }}
             className="st-rs-select"
           >
-            {riwayatPeriodeOptions.map((opt) => (
+            {periodeOptions.map((opt) => (
               <option key={opt.id} value={opt.id}>
                 {opt.label}
               </option>

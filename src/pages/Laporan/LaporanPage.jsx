@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BarChart2, Upload, Award, Wallet } from 'lucide-react';
 import Topbar from '../../components/Topbar/Topbar';
 import {
   dashboardSummary,
   dashboardNeedsAttention,
-  laporanPeriodData,
+  fetchLaporanData,
 } from '../../data/dummyInventory';
 import './LaporanPage.css';
 
@@ -14,24 +14,42 @@ const periodTabs = ['Minggu ini', 'Bulan ini', '3 bulan'];
 const DONUT_RADIUS = 50;
 const DONUT_CIRCUMFERENCE = 2 * Math.PI * DONUT_RADIUS;
 
+// ✅ Ganti baris 19–35 menjadi:
 export default function LaporanPage() {
   const navigate = useNavigate();
 
   const [selectedPeriod, setSelectedPeriod] = useState('Minggu ini');
   const [topbarSearch, setTopbarSearch] = useState('');
+  const [activeReport, setActiveReport] = useState({
+    topSubtitle: '5 barang paling banyak keluar minggu ini',
+    soldCount: 0,
+    topProduct: '-',
+    profitRateLabel: '7,5%',
+    modalShare: 60,
+    familyShare: 40,
+    topItems: [],
+  });
+
+  useEffect(() => {
+    fetchLaporanData(selectedPeriod)
+      .then((data) => setActiveReport(data))
+      .catch((err) => console.error('Gagal memuat laporan:', err.message));
+  }, [selectedPeriod]);
 
   const notifications = useMemo(
     () =>
-      dashboardNeedsAttention.slice(0, 3).map((entry) => ({
-        id: entry.id,
-        title: entry.name,
-        detail: `${entry.remaining} · ${entry.status}`,
-      })),
-    []
-  );
+      dashboardNeedsAttention.slice(0, 3).map((item) => {
+        const hasRemaining = item.remaining && item.remaining !== '-';
+        const extraInfo = hasRemaining ? item.remaining : item.meta;
 
-  const activeReport =
-    laporanPeriodData[selectedPeriod] || laporanPeriodData['Minggu ini'];
+        return {
+          id: item.id,
+          title: item.name,
+          detail: extraInfo ? `${extraInfo} · ${item.status}` : item.status,
+        };
+      }),
+    [dashboardNeedsAttention]
+  );
 
   const modalDashLength = (activeReport.modalShare / 100) * DONUT_CIRCUMFERENCE;
   const familyDashLength =

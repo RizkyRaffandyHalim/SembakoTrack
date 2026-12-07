@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   Store,
@@ -18,7 +18,9 @@ import OverlayModal from '../OverlayModal/OverlayModal';
 import Button from '../Button/Button';
 import {
   storeProfile,
-  kadaluwarsaBatchRows,
+  fetchKadaluwarsaData,
+  fetchSettingsData,
+  getSavedStoreLogo,
 } from '../../data/dummyInventory';
 import './Sidebar.css';
 
@@ -47,11 +49,68 @@ const otherMenu = [
 export default function Sidebar() {
   const navigate = useNavigate();
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
+  const [nearExpiryCount, setNearExpiryCount] = useState(0);
+  const [expiredCount, setExpiredCount] = useState(0);
+  const [profile, setProfile] = useState(storeProfile);
+  const [storeLogo, setStoreLogo] = useState(() => getSavedStoreLogo());
 
-  // Menghitung jumlah batch yang sudah kadaluwarsa
-  const expiredCount = kadaluwarsaBatchRows.filter(
-    (item) => item.status === 'Kadaluwarsa'
-  ).length;
+  useEffect(() => {
+    const syncLogo = () => setStoreLogo(getSavedStoreLogo());
+    window.addEventListener('store-logo-updated', syncLogo);
+    window.addEventListener('storage', syncLogo);
+    return () => {
+      window.removeEventListener('store-logo-updated', syncLogo);
+      window.removeEventListener('storage', syncLogo);
+    };
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadProfile = () => {
+      fetchSettingsData()
+        .then((res) => {
+          if (isMounted && res?.profile) {
+            setProfile(res.profile);
+          }
+        })
+        .catch(() => {});
+    };
+
+    loadProfile();
+    window.addEventListener('store-profile-updated', loadProfile);
+
+    fetchKadaluwarsaData()
+      .then((res) => {
+        if (!isMounted) return;
+        const rows = res.rows || [];
+        setNearExpiryCount(
+          rows.filter((item) => item.status === 'Mendekati').length
+        );
+        setExpiredCount(
+          rows.filter((item) => item.status === 'Kadaluwarsa').length
+        );
+      })
+      .catch(() => {
+        if (isMounted) {
+          setNearExpiryCount(0);
+          setExpiredCount(0);
+        }
+      });
+
+    fetchSettingsData()
+      .then((res) => {
+        if (isMounted && res?.profile) {
+          setProfile(res.profile);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      isMounted = false;
+      window.removeEventListener('store-profile-updated', loadProfile);
+    };
+  }, []);
 
   const handleConfirmLogout = () => {
     setIsLogoutOpen(false);
@@ -96,12 +155,29 @@ export default function Sidebar() {
   return (
     <aside className="st-sidebar">
       <div className="st-sidebar-brand">
-        <span className="st-sidebar-brand-icon" aria-hidden="true">
-          <Store size={18} />
+        <span
+          className="st-sidebar-brand-icon"
+          aria-hidden="true"
+          style={{ overflow: 'hidden' }}
+        >
+          {storeLogo ? (
+            <img
+              src={storeLogo}
+              alt={profile.storeName}
+              style={{
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                display: 'block',
+              }}
+            />
+          ) : (
+            <Store size={18} />
+          )}
         </span>
         <div className="st-sidebar-brand-text">
-          <div className="st-sidebar-app-name">{storeProfile.appName}</div>
-          <div className="st-sidebar-store-name">{storeProfile.storeName}</div>
+          <div className="st-sidebar-app-name">{profile.appName}</div>
+          <div className="st-sidebar-store-name">{profile.storeName}</div>
         </div>
       </div>
 
@@ -128,7 +204,9 @@ export default function Sidebar() {
           <span className="st-sidebar-alert-title">Perlu diperiksa</span>
         </div>
         <p className="st-sidebar-alert-desc">
-          9 barang mendekati dan 3 barang sudah kadaluwarsa.
+          {nearExpiryCount === 0 && expiredCount === 0
+            ? 'Semua stok aman, tidak ada barang mendekati kadaluwarsa.'
+            : `${nearExpiryCount} barang mendekati dan ${expiredCount} barang sudah kadaluwarsa.`}
         </p>
         <NavLink to="/kadaluwarsa" className="st-sidebar-alert-link">
           <span>Periksa sekarang</span>
@@ -137,10 +215,10 @@ export default function Sidebar() {
       </div>
 
       <div className="st-sidebar-profile">
-        <span className="st-sidebar-avatar">{storeProfile.initials}</span>
+        <span className="st-sidebar-avatar">{profile.initials}</span>
         <div className="st-sidebar-user-info">
-          <div className="st-sidebar-user-name">{storeProfile.ownerName}</div>
-          <div className="st-sidebar-user-role">{storeProfile.roleLabel}</div>
+          <div className="st-sidebar-user-name">{profile.ownerName}</div>
+          <div className="st-sidebar-user-role">{profile.roleLabel}</div>
         </div>
         <button
           type="button"
