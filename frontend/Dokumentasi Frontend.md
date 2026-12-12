@@ -173,7 +173,7 @@ Pada mode *frontend* saat ini, halaman `/login` sudah terisi nilai *default*:
 * **Nama Pengguna:** `affan.sembako`
 * **Kata Sandi:** `••••••••••••` *(cukup klik tombol **Masuk** untuk diarahkan ke `/dashboard`)*
 
----
+----
 
 ## 5. Daftar Rute & Halaman Frontend
 
