@@ -21,12 +21,17 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 const app = express();
 
 app.use(helmet());
-app.use(
-  cors({
-    origin: env.corsOrigin, 
-    credentials: true,
-  })
-);
+const cors = require('cors');
+
+app.use(cors({
+  origin: [
+    'http://localhost:5173',
+    'https://vercel.app' // Pastikan tanpa garis miring (/) di akhir
+  ],
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+  credentials: true // Pertahankan baris ini jika kamu memakai cookie atau header Authorization
+}));
+
 app.use(express.json());
 app.use(cookieParser());
 
