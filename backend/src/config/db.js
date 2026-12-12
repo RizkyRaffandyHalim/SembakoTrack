@@ -5,7 +5,7 @@ const { Pool } = pg;
 
 const poolConfig = env.db.connectionString
   ? {
-      connectionString: env.db.connectionString,
+      connectionString: env.db.connectionString.trim(),
       ssl: env.db.ssl ? { rejectUnauthorized: false } : false,
     }
   : {
@@ -13,7 +13,7 @@ const poolConfig = env.db.connectionString
       port: env.db.port,
       database: env.db.name,
       user: env.db.user,
-      password: env.db.password,
+      password: String(env.db.password ?? ''),
       ssl: env.db.ssl ? { rejectUnauthorized: false } : false,
       max: 10,
       idleTimeoutMillis: 30000,

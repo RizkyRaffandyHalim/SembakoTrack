@@ -20,20 +20,10 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
 const app = express();
 
-const allowedOrigins = env.corsOrigin
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
-
 app.use(helmet());
 app.use(
   cors({
-    origin(origin, callback) {
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      return callback(new Error('Not allowed by CORS'));
-    },
+    origin: env.corsOrigin, 
     credentials: true,
   })
 );
