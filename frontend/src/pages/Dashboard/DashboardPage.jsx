@@ -95,6 +95,34 @@ export default function DashboardPage() {
     ...dailyFlowChart.flatMap((entry) => [entry.masuk || 0, entry.keluar || 0])
   );
 
+  const donutGradient = useMemo(() => {
+    const items = expiryBreakdown?.items || [];
+    const getCount = (key) => {
+      const found = items.find((item) => item.key === key);
+      if (!found) return 0;
+      if (typeof found.count === 'number') return found.count;
+      return parseInt(found.countText, 10) || 0;
+    };
+
+    const aman = getCount('aman');
+    const mendekati = getCount('mendekati');
+    const kadaluwarsa = getCount('kadaluwarsa');
+    const total = aman + mendekati + kadaluwarsa;
+
+    if (total <= 0) {
+      return 'conic-gradient(var(--color-border-subtle) 0% 100%)';
+    }
+
+    const amanPct = (aman / total) * 100;
+    const mendekatiEndPct = ((aman + mendekati) / total) * 100;
+
+    return `conic-gradient(
+      var(--color-brand-600) 0% ${amanPct.toFixed(2)}%,
+      var(--color-warning-500) ${amanPct.toFixed(2)}% ${mendekatiEndPct.toFixed(2)}%,
+      var(--color-danger-500) ${mendekatiEndPct.toFixed(2)}% 100%
+    )`;
+  }, [expiryBreakdown]);
+
   const filteredAttention = useMemo(() => {
     const source = dashboardSummary.needsAttention || [];
     const keyword = searchQuery.trim().toLowerCase();
@@ -350,7 +378,11 @@ export default function DashboardPage() {
           </div>
 
           <div className="st-dash-donut-wrap">
-            <div className="st-dash-donut" aria-hidden="true">
+            <div
+              className="st-dash-donut"
+              aria-hidden="true"
+              style={{ background: donutGradient }}
+            >
               <div className="st-dash-donut-hole">
                 <strong className="st-dash-donut-pct">{expiryBreakdown.percentageLabel}</strong>
                 <span className="st-dash-donut-sub">{expiryBreakdown.captionLabel}</span>

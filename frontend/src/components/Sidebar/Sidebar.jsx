@@ -13,6 +13,7 @@ import {
   AlertTriangle,
   ChevronRight,
   LogOut,
+  X,
 } from 'lucide-react';
 import OverlayModal from '../OverlayModal/OverlayModal';
 import Button from '../Button/Button';
@@ -42,7 +43,7 @@ const otherMenu = [
   { label: 'Pengaturan', to: '/pengaturan', icon: Settings },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ isOpen = false, onClose }) {
   const navigate = useNavigate();
   const { user, store, logout } = useAuth();
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
@@ -96,6 +97,7 @@ export default function Sidebar() {
           <li key={item.to} className="st-sidebar-item">
             <NavLink
               to={item.to}
+              onClick={onClose}
               className={({ isActive }) =>
                 `st-sidebar-link ${isActive ? 'is-active' : ''}`.trim()
               }
@@ -120,7 +122,7 @@ export default function Sidebar() {
   );
 
   return (
-    <aside className="st-sidebar">
+    <aside className={`st-sidebar ${isOpen ? 'is-open' : ''}`.trim()}>
       <div className="st-sidebar-brand">
         <span className="st-sidebar-brand-icon" aria-hidden="true">
           <Store size={18} />
@@ -129,6 +131,14 @@ export default function Sidebar() {
           <div className="st-sidebar-app-name">{activeProfile.appName}</div>
           <div className="st-sidebar-store-name">{activeProfile.storeName}</div>
         </div>
+        <button
+          type="button"
+          className="st-sidebar-close-btn"
+          aria-label="Tutup menu"
+          onClick={onClose}
+        >
+          <X size={18} />
+        </button>
       </div>
 
       <nav className="st-sidebar-nav" aria-label="Navigasi Utama">

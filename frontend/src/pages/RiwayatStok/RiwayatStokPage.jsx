@@ -433,9 +433,11 @@ export default function RiwayatStokPage() {
                       </td>
                       <td>
                         <strong
-                          className={`st-rs-qty-text is-${item.quantityTone}`}
+                          className={`st-rs-qty-text is-${
+                            item.quantityTone || (item.type === 'Masuk' ? 'in' : 'out')
+                          }`}
                         >
-                          {item.quantityText}
+                          {item.quantityText || item.deltaText}
                         </strong>
                       </td>
                       <td className="st-rs-stock-cell">{item.endingStock}</td>
