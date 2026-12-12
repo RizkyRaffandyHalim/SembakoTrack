@@ -21,12 +21,14 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 const app = express();
 
 app.use(helmet());
+app.use(helmet());
 app.use(
   cors({
-    origin: env.corsOrigin, 
+    origin: [env.corsOrigin, env.corsVercel],
     credentials: true,
   })
 );
+
 app.use(express.json());
 app.use(cookieParser());
 
