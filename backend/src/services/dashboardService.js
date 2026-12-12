@@ -98,3 +98,49 @@ export async function getDashboardSummary() {
     recentActivities,
   };
 }
+
+export async function getLoginHighlights() {
+  const [stockRows, movementRows, expiryData] = await Promise.all([
+    query(
+      `SELECT COALESCE(SUM(jumlah_stok), 0)::int AS total
+       FROM barang
+       WHERE is_aktif = TRUE`
+    ),
+    query(
+      `SELECT
+         COALESCE((
+           SELECT SUM(bm.jumlah_masuk)
+           FROM barang_masuk bm
+           JOIN barang b ON b.id_barang = bm.id_barang
+           WHERE b.is_aktif = TRUE
+             AND bm.tanggal_masuk >= NOW() - INTERVAL '7 days'
+         ), 0)::int AS total_in,
+         COALESCE((
+           SELECT SUM(bk.jumlah_keluar)
+           FROM barang_keluar bk
+           JOIN barang b ON b.id_barang = bk.id_barang
+           WHERE b.is_aktif = TRUE
+             AND bk.tanggal_keluar >= NOW() - INTERVAL '7 days'
+         ), 0)::int AS total_out`
+    ),
+    getExpiryBatches({}),
+  ]);
+
+  const weeklyStockChange =
+    Number(movementRows[0]?.total_in || 0) - Number(movementRows[0]?.total_out || 0);
+  const urgentBatch = expiryData.rows.find(
+    (row) => row.status === 'Kadaluwarsa' || row.status === 'Mendekati'
+  );
+
+  return {
+    totalStock: Number(stockRows[0]?.total || 0),
+    weeklyStockChange,
+    urgentItem: urgentBatch
+      ? {
+          name: urgentBatch.name,
+          status: urgentBatch.status,
+          remaining: urgentBatch.remainingText,
+        }
+      : null,
+  };
+}

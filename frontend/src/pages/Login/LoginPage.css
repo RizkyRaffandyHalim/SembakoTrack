@@ -172,6 +172,20 @@
   color: var(--color-accent-400);
 }
 
+.st-login-metric-delta.is-negative {
+  color: #fca5a5;
+}
+
+.st-login-metric-delta button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .st-login-alert-box {
   background-color: #ffffff;
   color: var(--color-text-primary);
@@ -192,6 +206,31 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+
+.st-login-alert-box.is-expired .st-login-alert-icon {
+  background-color: #fee2e2;
+  color: var(--color-danger-500);
+}
+
+.st-login-alert-box.is-safe .st-login-alert-icon {
+  background-color: #dcfce7;
+  color: var(--color-brand-600);
+}
+
+.st-login-alert-box.is-error .st-login-alert-icon {
+  background-color: #e5e7eb;
+  color: var(--color-text-secondary);
+}
+
+.st-login-alert-loader {
+  animation: st-login-spin 1s linear infinite;
+}
+
+@keyframes st-login-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .st-login-alert-text {

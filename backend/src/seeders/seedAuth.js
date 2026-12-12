@@ -1,7 +1,11 @@
 import bcrypt from 'bcryptjs';
 
 export async function seedAuth(client) {
-  const defaultPassword = process.env.DEFAULT_ADMIN_PASSWORD || 'sembako123';
+  const defaultPassword = process.env.DEFAULT_ADMIN_PASSWORD;
+  if (!defaultPassword || defaultPassword.length < 12) {
+    throw new Error('DEFAULT_ADMIN_PASSWORD wajib diatur dengan minimal 12 karakter sebelum seeding.');
+  }
+
   const passwordHash = await bcrypt.hash(defaultPassword, 10);
 
   await client.query(

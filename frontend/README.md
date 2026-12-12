@@ -1,16 +1,29 @@
-# React + Vite
+# SembakoTrack Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Frontend React + Vite untuk SembakoTrack. Prasyarat: Node.js 22.12 atau lebih baru.
 
-Currently, two official plugins are available:
+## Instalasi dan development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```powershell
+npm ci
+Copy-Item .env.example .env.local
+npm run dev
+```
 
-## React Compiler
+Isi `VITE_API_BASE_URL` di `.env.local` dengan URL API backend, misalnya:
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```env
+VITE_API_BASE_URL=http://localhost:8000/api/v1
+```
 
-## Expanding the ESLint configuration
+Untuk production, atur `VITE_API_BASE_URL` di environment hosting dan arahkan ke backend yang benar. Jangan masukkan kredensial atau secret ke variabel `VITE_*`; nilainya disertakan dalam bundle browser.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Pemeriksaan
+
+```powershell
+npm run lint
+npm run build
+npm run preview
+```
+
+Konfigurasi Vercel untuk fallback routing SPA ada di `vercel.json`.

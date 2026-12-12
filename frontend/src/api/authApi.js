@@ -8,6 +8,13 @@ export function loginRequest(credentials) {
   });
 }
 
+export function getLoginHighlightsRequest() {
+  return api('/auth/login-highlights', {
+    method: 'GET',
+    skipAuthRedirect: true,
+  });
+}
+
 export function logoutRequest() {
   return api('/auth/logout', {
     method: 'POST',

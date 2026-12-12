@@ -1,7 +1,28 @@
-node_modules/
-dist/
+# Dependencies and generated output
+**/node_modules/
+**/dist/
+**/dist-ssr/
+**/coverage/
+
+# Local environment files; keep safe templates tracked
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+!.env.*.example
+
+# Local deployment and database tooling state
+.vercel/
+supabase/.temp/
+
+# Logs and private keys
 *.log
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Operating system and editor files
 .DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json

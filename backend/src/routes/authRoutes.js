@@ -4,16 +4,27 @@ import { env } from '../config/env.js';
 import { authMiddleware } from '../middleware/authMiddleware.js';
 import { validateBody } from '../middleware/validate.js';
 import { getCurrentSession, loginUser } from '../services/authService.js';
+import { getLoginHighlights } from '../services/dashboardService.js';
 
 const router = Router();
 
+// Publik: hanya mengembalikan ringkasan yang ditampilkan di halaman masuk.
+router.get('/login-highlights', async (_req, res, next) => {
+  try {
+    const data = await getLoginHighlights();
+    res.set('Cache-Control', 'no-store').status(200).json(data);
+  } catch (error) {
+    next(error);
+  }
+});
+
 const loginSchema = z.object({
   username: z
-    .string({ required_error: 'Nama pengguna wajib diisi.' })
+    .string({ error: 'Nama pengguna wajib diisi.' })
     .trim()
     .min(1, 'Nama pengguna wajib diisi.'),
   password: z
-    .string({ required_error: 'Kata sandi wajib diisi.' })
+    .string({ error: 'Kata sandi wajib diisi.' })
     .min(1, 'Kata sandi wajib diisi.'),
   rememberMe: z.boolean().optional().default(true),
 });

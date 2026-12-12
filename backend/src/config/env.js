@@ -12,10 +12,17 @@ const parseBoolean = (value, fallback = false) => {
   return String(value).toLowerCase() === 'true';
 };
 
+const isProduction = process.env.NODE_ENV === 'production';
+const jwtSecret = process.env.JWT_SECRET || '';
+
+if (jwtSecret.length < 32) {
+  throw new Error('JWT_SECRET wajib diatur dengan minimal 32 karakter.');
+}
+
 export const env = {
   port: parseNumber(process.env.PORT, 8000),
   nodeEnv: process.env.NODE_ENV || 'development',
-  isProduction: process.env.NODE_ENV === 'production',
+  isProduction,
   db: {
     connectionString: process.env.DATABASE_URL || '',
     host: process.env.DB_HOST || '127.0.0.1',
@@ -26,7 +33,7 @@ export const env = {
     ssl: parseBoolean(process.env.DB_SSL, false),
   },
   jwt: {
-    secret: process.env.JWT_SECRET || 'sembakotrack_dev_secret_key_change_in_production_2026',
+    secret: jwtSecret,
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
   },
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',

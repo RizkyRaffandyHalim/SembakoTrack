@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Store,
@@ -8,11 +8,15 @@ import {
   EyeOff,
   Check,
   TrendingUp,
+  TrendingDown,
+  Minus,
+  LoaderCircle,
   AlertTriangle,
 } from 'lucide-react';
 import Input from '../../components/Input/Input';
 import Button from '../../components/Button/Button';
 import { useAuth } from '../../context/authContextStore';
+import { getLoginHighlightsRequest } from '../../api/authApi';
 import './LoginPage.css';
 
 export default function LoginPage() {
@@ -20,6 +24,9 @@ export default function LoginPage() {
   const location = useLocation();
   const { login } = useAuth();
 
+  const [loginHighlights, setLoginHighlights] = useState(null);
+  const [isLoadingHighlights, setIsLoadingHighlights] = useState(true);
+  const [highlightsError, setHighlightsError] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -29,6 +36,22 @@ export default function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const redirectTarget = location.state?.from?.pathname || '/dashboard';
+
+  const loadLoginHighlights = useCallback(async () => {
+    setIsLoadingHighlights(true);
+    setHighlightsError('');
+    try {
+      setLoginHighlights(await getLoginHighlightsRequest());
+    } catch (error) {
+      setHighlightsError(error.message || 'Gagal memuat ringkasan stok.');
+    } finally {
+      setIsLoadingHighlights(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadLoginHighlights();
+  }, [loadLoginHighlights]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -64,6 +87,25 @@ export default function LoginPage() {
     setIsError(false);
     setFeedbackMessage('Silakan hubungi pemilik toko atau ubah kata sandi melalui menu Pengaturan setelah masuk.');
   };
+
+  const formatNumber = (value) => new Intl.NumberFormat('id-ID').format(value);
+  const weeklyStockChange = loginHighlights?.weeklyStockChange ?? 0;
+  const weeklyChangeIcon =
+    weeklyStockChange > 0 ? (
+      <TrendingUp size={13} />
+    ) : weeklyStockChange < 0 ? (
+      <TrendingDown size={13} />
+    ) : (
+      <Minus size={13} />
+    );
+  const weeklyChangeText =
+    weeklyStockChange > 0
+      ? `+${formatNumber(weeklyStockChange)} unit dalam 7 hari`
+      : weeklyStockChange < 0
+        ? `${formatNumber(weeklyStockChange)} unit dalam 7 hari`
+        : 'Tidak berubah dalam 7 hari';
+  const urgentItem = loginHighlights?.urgentItem;
+  const isExpired = urgentItem?.status === 'Kadaluwarsa';
 
   return (
     <div className="st-login-page">
@@ -112,21 +154,82 @@ export default function LoginPage() {
 
           <div className="st-login-showcase-bottom">
             <div className="st-login-metric-box">
-              <span className="st-login-metric-label">Total stok hari ini</span>
-              <strong className="st-login-metric-value">2.450 unit</strong>
-              <span className="st-login-metric-delta">
-                <TrendingUp size={13} />
-                <span>+6% dari minggu lalu</span>
+              <span className="st-login-metric-label">Total stok saat ini</span>
+              <strong className="st-login-metric-value" aria-live="polite">
+                {isLoadingHighlights
+                  ? 'Memuat...'
+                  : highlightsError
+                    ? 'Tidak tersedia'
+                    : `${formatNumber(loginHighlights.totalStock)} unit`}
+              </strong>
+              <span
+                className={`st-login-metric-delta ${
+                  weeklyStockChange < 0 ? 'is-negative' : ''
+                }`}
+              >
+                {isLoadingHighlights ? (
+                  <span>Memuat perubahan stok...</span>
+                ) : highlightsError ? (
+                  <>
+                    <span role="alert">{highlightsError}</span>
+                    <button type="button" onClick={loadLoginHighlights}>
+                      Coba lagi
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {weeklyChangeIcon}
+                    <span>{weeklyChangeText}</span>
+                  </>
+                )}
               </span>
             </div>
 
-            <div className="st-login-alert-box">
+            <div
+              className={`st-login-alert-box ${
+                isLoadingHighlights || highlightsError
+                  ? 'is-error'
+                  : urgentItem
+                    ? (isExpired ? 'is-expired' : '')
+                    : 'is-safe'
+              }`}
+              aria-live="polite"
+            >
               <span className="st-login-alert-icon">
-                <AlertTriangle size={15} />
+                {isLoadingHighlights ? (
+                  <LoaderCircle size={15} className="st-login-alert-loader" />
+                ) : urgentItem || highlightsError ? (
+                  <AlertTriangle size={15} />
+                ) : (
+                  <Check size={15} />
+                )}
               </span>
               <div className="st-login-alert-text">
-                <strong>Kecap Manis 520 ml</strong>
-                <span>Kadaluwarsa 7 hari lagi</span>
+                {isLoadingHighlights ? (
+                  <>
+                    <strong>Memuat peringatan...</strong>
+                    <span>Memeriksa data stok</span>
+                  </>
+                ) : highlightsError ? (
+                  <>
+                    <strong>Data peringatan tidak tersedia</strong>
+                    <span>Periksa koneksi lalu coba lagi</span>
+                  </>
+                ) : urgentItem ? (
+                  <>
+                    <strong>{urgentItem.name}</strong>
+                    <span>
+                      {isExpired
+                        ? `Sudah kedaluwarsa · ${urgentItem.remaining.toLowerCase()}`
+                        : `Kedaluwarsa ${urgentItem.remaining}`}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <strong>Tidak ada peringatan kedaluwarsa</strong>
+                    <span>Tidak ada stok mendekati atau melewati batas</span>
+                  </>
+                )}
               </div>
             </div>
           </div>

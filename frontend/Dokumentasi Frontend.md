@@ -202,6 +202,7 @@ Bagian ini menjadi acuan bagi tim *backend* untuk menyediakan REST API yang meng
   * Menghasilkan token sesi (JWT / HttpOnly Cookie) beserta masa berlaku sesuai opsi `rememberMe`.
   * Mengembalikan profil toko & pengguna yang sedang masuk (`storeProfile`).
 * **Endpoint yang Dibutuhkan:**
+  * `GET /api/v1/auth/login-highlights` — Endpoint publik untuk highlight halaman masuk -> Response: `{ totalStock, weeklyStockChange, urgentItem: { name, status, remaining } | null }`. Hanya mengembalikan total stok, perubahan bersih 7 hari terakhir, dan satu batch yang mendekati atau melewati tanggal kedaluwarsa.
   * `POST /api/v1/auth/login` — Body: `{ username, password, rememberMe }` -> Response: `{ token, user: { ownerName, roleLabel, initials }, store: { appName, storeName } }`
   * `POST /api/v1/auth/logout` — Mengakhiri sesi pengguna.
   * `GET /api/v1/auth/me` — Mengambil data sesi aktif dan profil toko.
