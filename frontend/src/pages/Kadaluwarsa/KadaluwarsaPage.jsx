@@ -178,13 +178,17 @@ export default function KadaluwarsaPage() {
       )}
 
       <div className="st-kd-summary-grid">
-        {kadaluwarsaSummaryCards.map((card) => (
+        {kadaluwarsaSummaryCards.map((card) => {
+          const targetFilter = card.label || card.id;
+          const isCardActive = activeFilter === targetFilter;
+
+          return (
           <div
             key={card.id}
-            className="st-kd-summary-card"
+            className={`st-kd-summary-card ${isCardActive ? 'is-active' : ''}`}
             onClick={() => {
               setActiveFilter((prev) =>
-                prev === card.id ? 'Semua' : card.id
+                prev === targetFilter ? 'Semua' : targetFilter
               );
               setCurrentPage(1);
             }}
@@ -224,7 +228,8 @@ export default function KadaluwarsaPage() {
               {card.count}
             </strong>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="st-kd-table-card">

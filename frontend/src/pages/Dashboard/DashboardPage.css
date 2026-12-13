@@ -12,13 +12,15 @@
     var(--color-brand-800) 58%,
     var(--color-brand-600) 100%
   );
-  border-radius: 16px;
-  padding: 20px 24px;
+  border-radius: 18px;
+  padding: 22px 26px;
   color: #ffffff;
   display: grid;
   grid-template-columns: 1.45fr 1fr;
   gap: 20px;
   align-items: center;
+  box-shadow: 0 12px 28px -8px rgba(2, 44, 34, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .st-dash-hero-main {
@@ -71,6 +73,14 @@
   font-family: inherit;
   font-size: var(--fs-caption-12);
   font-weight: var(--fw-body-14-medium);
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+.st-dash-btn-primary:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+  box-shadow: 0 4px 12px rgba(163, 230, 53, 0.3);
 }
 
 .st-dash-btn-secondary {

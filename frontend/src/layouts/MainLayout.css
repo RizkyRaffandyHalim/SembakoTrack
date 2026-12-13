@@ -1,7 +1,9 @@
 .st-main-layout {
   display: flex;
   min-height: 100vh;
-  background-color: var(--color-bg-canvas);
+  background:
+    radial-gradient(circle at 88% 0%, rgba(16, 185, 129, 0.08) 0%, transparent 45%),
+    var(--color-bg-canvas);
 }
 
 .st-main-content {

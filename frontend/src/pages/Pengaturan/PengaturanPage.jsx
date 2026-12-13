@@ -205,6 +205,7 @@ export default function PengaturanPage() {
         </aside>
 
         <form className="st-pg-main" onSubmit={handleSaveSettings}>
+          {activeNav === 'profil-toko' && (
           <div id="sec-profil-toko" className="st-pg-card">
             <h2 className="st-pg-card-title">Profil toko</h2>
 
@@ -304,7 +305,9 @@ export default function PengaturanPage() {
               />
             </div>
           </div>
+          )}
 
+          {activeNav === 'pemantauan-kadaluwarsa' && (
           <div id="sec-pemantauan-kadaluwarsa" className="st-pg-card">
             <h2 className="st-pg-card-title">Pemantauan kadaluwarsa</h2>
 
@@ -448,7 +451,9 @@ export default function PengaturanPage() {
               </div>
             </div>
           </div>
+          )}
 
+          {activeNav === 'akun-keamanan' && (
           <div id="sec-akun-keamanan" className="st-pg-card">
             <h2 className="st-pg-card-title">Akun &amp; keamanan</h2>
 
@@ -496,6 +501,7 @@ export default function PengaturanPage() {
               </div>
             </div>
           </div>
+          )}
 
           <div className="st-pg-footer-actions">
             {statusMessage && (
